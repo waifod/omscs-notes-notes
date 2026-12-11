@@ -42,14 +42,14 @@ Since most of the languages at the time were procedural languages (hence the nam
 
 RPCs also have type checking. If you pass an argument of the wrong type to an RPC, you will receive some kind of error. Type checking affords us opportunities to optimize the implementation of the RPC runtime. When packets are being sent between two machines, they are just a stream of bytes. Being able to transmit some information about the types can be useful when the RPC runtime is trying to interpret the bytes.
 
-Since the client and the server may run on different machines, there may be differences in how they represent certain data types. For instance, machine may differ in their endianness (whether the most significant byte of an integer comes first or last), in their representation of floating point numbers, negative numbers and so on. The RPC system should hide these differences from the programmer, ensuring that the data is correctly transported and converted.
+Since the client and the server may run on different machines, there may be differences in how they represent certain data types. For instance, machines may differ in their endianness (whether the most significant byte of an integer comes first or last), in their representation of floating point numbers, negative numbers and so on. The RPC system should hide these differences from the programmer, ensuring that the data is correctly transported and converted.
 
-One way to deal with the conversion is for the RPC runtime, and both endpoints to agree upon a single data representation; for example, that everything is represented in network format. With this agreement, there is no need for endpoints to negotiate on how data should be encoded.
+One way to deal with the conversion is for the RPC runtime and both endpoints to agree upon a single data representation; for example, that everything is represented in network format. With this agreement, there is no need for endpoints to negotiate on how data should be encoded.
 
 Finally, RPC is meant to be more than a transport-level protocol. RPC should support different types of protocols - whether UDP, TCP or others - to communicate. RPC should also incorporate some higher level mechanisms like access control, authentication, and fault tolerance. For instance, if a server is not responding, a client can retry and reissue the same request, either to the same server or to a replica of it.
 
 ## Structure of RPC
-The client wants to perform some addition but doesn't know how. The server is the calculator. In this scenario, the client needs to send the operation it wants to perform as well the data needed to perform that operation over to the server. The server contains the implementation of that operation, and will perform it on behalf of the client.
+The client wants to perform some addition but doesn't know how. The server is the calculator. In this scenario, the client needs to send the operation it wants to perform as well as the data needed to perform that operation over to the server. The server contains the implementation of that operation, and will perform it on behalf of the client.
 
 We can use RPC to abstract away all of the low-level communication/transport details.
 
@@ -57,7 +57,7 @@ We can use RPC to abstract away all of the low-level communication/transport det
 
 ### Client
 
-With RPC, the client is still allowed to call the function `add` with `i` and `j`, even those the client doesn't hold the implementation of the `add` function.
+With RPC, the client is still allowed to call the function `add` with `i` and `j`, even though the client doesn't hold the implementation of the `add` function.
 
 In a regular program, when a procedure is called, the execution jumps to some other point in the address space where the implementation of that procedure is actually stored. In this example, when the client calls `add`, the execution will also jump to another location in the address space, but it won't be where the implementation of `add` lives. Instead, it will be in a **stub** implementation. To the rest of the process, this stub will look like the real `add`.
 
@@ -86,7 +86,7 @@ In the first step, a binding occurs. The client finds and discovers the server t
 
 In the second step the client makes the actual RPC call. Control is passed to the stub, blocking the rest of the client.
 
-The client stub then creates a data buffer, and populates it with the arguments that are passed in. This process is called **marshaling**. The arguments may located in noncontiguous memory locations within the client address space. The transport level, however, requires a contiguous buffer for transmission. This is why marshaling is needed.
+The client stub then creates a data buffer, and populates it with the arguments that are passed in. This process is called **marshaling**. The arguments may be located in noncontiguous memory locations within the client address space. The transport level, however, requires a contiguous buffer for transmission. This is why marshaling is needed.
 
 Once the buffer is available, the RPC runtime will actually send the message to the server, via whatever transmission protocol the client and server have agreed upon during the binding process. This may be TCP, UDP, or even shared memory based IPC if the client and the server are on the same machine.
 
@@ -98,10 +98,10 @@ Once the arguments are allocated and set to the appropriate values, the actual p
 
 The server will compute the result of the operation (or conclude that an error must be returned), which will be passed to the server side stub and returned to the client.
 
-Note that before the client can bind to the server, the server must do something to let the world know it can be found. The server must execute a registration step to let the world know what procedures it supports, what arguments it requires, and what location (IP address, port number) it can communicated with at.
+Note that before the client can bind to the server, the server must do something to let the world know it can be found. The server must execute a registration step to let the world know what procedures it supports, what arguments it requires, and what location (IP address, port number) it can be communicated with at.
 
 ## Interface Definition Language
-When using RPC, the client and the server don't need to be developed together. The can be written by different developers in different programming languages.
+When using RPC, the client and the server don't need to be developed together. They can be written by different developers in different programming languages.
 
 For this to work, however, there must be some type of agreement so that the server can explicitly say what procedures it supports and what arguments it requires.
 
@@ -112,7 +112,7 @@ Standardizing how this information is represented is also important because it a
 To address these needs, RPC systems rely on the use of **interface definition languages** (IDLs). The IDL serves as a protocol of how the client-server agreement will be expressed.
 
 ## Specifying an IDL
-An interface definition language is used to describe the interface that particular server exports. At a minimum, this will include the name of the procedure, the types of the different arguments and the result type.
+An interface definition language is used to describe the interface that a particular server exports. At a minimum, this will include the name of the procedure, the types of the different arguments and the result type.
 
 Another important piece of information to include is a version number. If there are multiple servers that provide the same procedure, the version number helps clients find which server is the most up to date. In addition, version numbers allow clients to identify the server which has the version of the procedure that fits with the rest of the client program. This supports incremental upgrades: clients and servers need not all be upgraded at the same time.
 
@@ -177,7 +177,7 @@ In regular local procedures, it makes sense to allow pointer arguments. The poin
 
 In RPC, this makes no sense. The pointer points to some particular data in the caller address space, and some arbitrary data in the remote address space.
 
-To solve this problem, an RPC system can disallow pointers to be used an arguments to any RPC procedure.
+To solve this problem, an RPC system can disallow pointers to be used as arguments to any RPC procedure.
 
 Another solution allows pointers to be used, but ensures that the referenced data - not the pointer - is marshaled into the transmitted buffer.
 
@@ -236,7 +236,7 @@ The RPC runtime tries to return meaningful errors as often as possible, so that 
 ## SunRPC Overview
 SunRPC allows the client to interact via a procedure call interface.
 
-The server specifies the interface that it supports in a .x file written in XDR. SunRPC includes a compiler called **rpcgen** that will compile the interface specified in the .x file into language-specific stub for the client and the server.
+The server specifies the interface that it supports in a .x file written in XDR. SunRPC includes a compiler called **rpcgen** that will compile the interface specified in the .x file into language-specific stubs for the client and the server.
 
 On start, the server process registers itself with the registry daemon available on the local machine. The per-machine registry keeps track of the name of the service, the version, the protocol, and the port number. A client must explicitly contact the registry on the target machine in order to obtain the full contact information about the desired service.
 
@@ -286,7 +286,7 @@ The outcome of this operation generates several files.
 
 `<interface>_svc.c` contains the code for the server side stub and `<interface>_clnt.c` contains the code for the client side stub.
 
-The compilation steps also generates `<interface>_xdr.c` which contains code for marshaling/unmarshalling routines that will be used by both the client and the server.
+The compilation step also generates `<interface>_xdr.c` which contains code for marshaling/unmarshalling routines that will be used by both the client and the server.
 
 The first part of `<interface>_svc.c` contains the `main` function for the server which includes code for the registration step and also some additional housekeeping operations. The second part contains all of the code that is related to the particular RPC service. This code handles request parsing and argument marshaling.
 
@@ -314,9 +314,9 @@ rpcgen -C -M <interface>.x
 
 With `-M` (multithreading safe), `rpcgen` still creates a wrapper function `square_proc_1`, but it has a different signature and a different implementation; for instance, it dynamically allocates memory for the results of the operation.
 
-The `-M` flag doesn't actually give a multithreaded server, rather it ensures that the code produces will be thread safe.
+The `-M` flag doesn't actually give a multithreaded server, rather it ensures that the code produced will be thread safe.
 
-To actual generate a multithreaded server, you can pass the `-A` flag on Solaris. In Linux, a multithreaded server needs to be implemented manually, using the multithreading safe routines as a starting point.
+To actually generate a multithreaded server, you can pass the `-A` flag on Solaris. In Linux, a multithreaded server needs to be implemented manually, using the multithreading safe routines as a starting point.
 
 <details>
 <summary>Quiz: what is the return type of <code>square_proc_1</code> when square.x is compiled with <code>rpcgen -C</code>, and with <code>rpcgen -C -M</code>? (spoiler)</summary>
@@ -364,7 +364,7 @@ CLIENT* clnt_handle;
 clnt_handle = clnt_create(rpc_host_name, SQUARE_PROG, SQUARE_VERS, "tcp");
 ```
 
-`SQUARE_PROG` and `SQUARE_VERS` are autogenerated from the compilation of the XDR file and will be included in header file as `#define`'d values. Because the version is a static piece of information, a client that needs to support a different version number must be recompiled; none of the other client code has to change.
+`SQUARE_PROG` and `SQUARE_VERS` are autogenerated from the compilation of the XDR file and will be included in the header file as `#define`'d values. Because the version is a static piece of information, a client that needs to support a different version number must be recompiled; none of the other client code has to change.
 
 The return from this function is the client handle that will be used in every subsequent RPC call. This handle can also be used to track the status of the current request, as well as handle any error messages or authentication related information.
 
@@ -378,7 +378,7 @@ Some of the default XDR data types include:
 - int
 - float
 
-XDR also support a `const` datatype which will get compiled into a `#define`'d value in C.
+XDR also supports a `const` datatype which will get compiled into a `#define`'d value in C.
 
 `hyper` values correspond to 64-bit integers and `quadruples` refer to 128-bit floats.
 
@@ -386,7 +386,7 @@ XDR also support a `const` datatype which will get compiled into a `#define`'d v
 
 The `opaque` type corresponds to uninterpreted binary data, similar to the C byte type. For instance, if you wanted to transfer an image, that image could be represented as an array of opaque elements.
 
-XDR support two types of arrays: fixed-length and variable-length. A fixed length array looks like `int data[80]`. Since the exact number of elements is specified, the RPC runtime knows how much memory to allocate whenever arguments of this type are sent or received, and exactly how many bytes to read from the incoming packet stream.
+XDR supports two types of arrays: fixed-length and variable-length. A fixed length array looks like `int data[80]`. Since the exact number of elements is specified, the RPC runtime knows how much memory to allocate whenever arguments of this type are sent or received, and exactly how many bytes to read from the incoming packet stream.
 
 A variable-length array looks like `int data<80>`. The number in angle brackets is not the actual length but the maximum expected length. When compiled, this will translate into a data structure that has two fields: an integer `len` that corresponds to the actual size of the array, and a pointer `val` that is the address of where the data in this array is actually stored.
 
@@ -443,7 +443,7 @@ Another popular RPC-like system is **Java Remote Method Invocations** (Java RMI)
 
 This system was also pioneered by Sun as a form of client/server communication methods among address spaces in the JVM.
 
-Since Java is a an object-oriented language, and entities interact via method invocations, not procedure calls, the RPC system is appropriately called RMI instead.
+Since Java is an object-oriented language, and entities interact via method invocations, not procedure calls, the RPC system is appropriately called RMI instead.
 
 Since all clients and servers are written in Java, and the RMI system is meant for address spaces in JVMs, the IDL is language-specific to Java.
 
@@ -455,6 +455,6 @@ The **Remote Reference Layer** contains all of the common code needed to provide
 
 This functionality is implemented the same way regardless of the underlying transport protocol, which is why RMI separates it into its own layer. A developer can simply specify the desired reference semantics, or, for something exotic, implement just this layer while the rest of the system stays the same.
 
-The **Transport Layer** implements all of transport protocol-related functionality, whether TCP, UDP, shared memory or something else.
+The **Transport Layer** implements all of the transport protocol-related functionality, whether TCP, UDP, shared memory or something else.
 
 The lesson mentions Java RMI only for completeness and does not discuss it in detail.

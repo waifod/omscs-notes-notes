@@ -76,7 +76,7 @@ Most operating systems textbooks include examples of implementing one synchroniz
 ## Reader/Writer Locks
 When specifying synchronization requirements, it is sometimes useful to distinguish among different types of resource access.
 
-For instance, we commonly want to distinguish "read" accesses - those that do not modify a shared resource - from "write" accesses - those that do modify a shared resource. For read accesses, a resource can be shared concurrently while write accesses requires exclusive access to a resource.
+For instance, we commonly want to distinguish "read" accesses - those that do not modify a shared resource - from "write" accesses - those that do modify a shared resource. For read accesses, a resource can be shared concurrently while write accesses require exclusive access to a resource.
 
 This is a common scenario and, as a result, many operating systems and language runtimes support a construct known as **reader/writer** locks.
 
@@ -119,7 +119,7 @@ The term "monitor" also refers to the programming style that uses mutexes and co
 
 **Barriers** are like reverse semaphores. While a semaphore allows n threads to proceed before it blocks, a barrier blocks until n threads arrive at the barrier point. Similarly, **Rendezvous Points** also wait for multiple threads to arrive at a particular point in execution.
 
-To further boost scalability and efficiency metrics, there are efforts to achieve concurrency without explicitly locking and waiting. These **wait-free synchronization** constructs are optimistic in the sense that they bet on the fact that there won't be any concurrent writes and that it is safe to allow reads to proceed concurrently. An example of this is **read-copy-update** (RCU) lock that is part of the Linux kernel.
+To further boost scalability and efficiency metrics, there are efforts to achieve concurrency without explicitly locking and waiting. These **wait-free synchronization** constructs are optimistic in the sense that they bet on the fact that there won't be any concurrent writes and that it is safe to allow reads to proceed concurrently. An example of this is the **read-copy-update** (RCU) lock that is part of the Linux kernel.
 
 All of these methods require some support from the underlying hardware to *atomically* make updates to a memory location. This is the only way they can actually guarantee that a lock is properly acquired and that protected state changes are performed in a safe, race-free way.
 
@@ -245,9 +245,9 @@ Hardware using the **write-update** (WU) strategy will ensure that all cache ent
 
 With write-invalidate, we pose lower bandwidth requirements on the shared interconnect in the system. This is because we don't have to send the value of `X`, but rather just its address so it can be invalidated amongst the other caches. Once a cache invalidation occurs, subsequent changes to `X` won't require subsequent invalidations: a cache either has an entry for `X` or it doesn't.
 
-If `X` isn't needed on any of the other CPUs anytime soon, its possible to amortize the cost of the coherence traffic over multiple changes. `X` can change multiple times on one CPU before its value is needed on another CPU.
+If `X` isn't needed on any of the other CPUs anytime soon, it's possible to amortize the cost of the coherence traffic over multiple changes. `X` can change multiple times on one CPU before its value is needed on another CPU.
 
-For write-update architectures, the benefit is that the `X` will be available immediately on the other CPUs that need to access it. We will not have to pay the cost of a main memory access. Programs that will need to access the new value of`X` immediately on another CPU will benefit from this design.
+For write-update architectures, the benefit is that the `X` will be available immediately on the other CPUs that need to access it. We will not have to pay the cost of a main memory access. Programs that will need to access the new value of `X` immediately on another CPU will benefit from this design.
 
 The use of write-update or write-invalidate is determined by the hardware supporting your platform. You as the software developer have no say in which strategy is used.
 
@@ -258,13 +258,13 @@ When an atomic instruction is performed against the cached value of `X` on one C
 
 Atomic operations always bypass the caches and are issued directly to the memory location where the particular target variable is stored.
 
-By forcing atomic operations to go directly to the memory controller, we enforce a central entry point where all of the references can be ordered and synchronized in a unique manner. None of the race conditions that could have occurred had we let atomic update the cache can occur now.
+By forcing atomic operations to go directly to the memory controller, we enforce a central entry point where all of the references can be ordered and synchronized in a unique manner. None of the race conditions that could have occurred had we let atomics update the cache can occur now.
 
 That being said, atomic instructions will take much longer than other types of instructions, since they can never leverage the cache. Not only will they always have to access main memory, but they will also have to contend on that memory.
 
 In addition, in order to guarantee atomic behavior, we have to generate the coherence traffic to either update or invalidate all of the cached references to `X`, regardless of whether `X` changed. This is a decision that was made to err on the side of safety.
 
-In summary, atomic instructions on SMP systems are more expensive than on single CPU system because of bus or I/C contention. In addition, atomics in general are more expensive because they bypass the cache and always trigger coherence traffic.
+In summary, atomic instructions on SMP systems are more expensive than on a single CPU system because of bus or I/C contention. In addition, atomics in general are more expensive because they bypass the cache and always trigger coherence traffic.
 
 > **Paper (Anderson):** "Atomics always bypass the cache" is a teaching simplification. The lecture adopts it as a clean mental model, but Anderson's Section II.A describes real atomic implementations that cooperate with the cache rather than ignoring it. Under write-back invalidation the atomic obtains the current value from whichever cache holds it dirty, at the same time it invalidates that copy, avoiding an extra bus transaction to write the data. Under distributed-write coherence the block an atomic needs is often already cached, so the initial read is usually not needed and only the final update needs a bus cycle. What is genuinely unavoidable, and what the lecture is really capturing, is the arbitration and the coherence traffic: the invalidation happens before the instruction executes "even if the instruction does not change the value of the location."
 
@@ -361,7 +361,7 @@ An alternative delay-based lock introduces a delay after each memory reference.
 
 ![](https://assets.omscs.io/notes/7925E4F5-39B8-4964-94C8-495FF0644EE2.png)
 
-The main benefit of this is that it works on NCC architectures. Since a thread has to go to main memory on every reference on NCC architectures, introducing an artificial delay great decreases the number of reference the thread has to perform while spinning.
+The main benefit of this is that it works on NCC architectures. Since a thread has to go to main memory on every reference on NCC architectures, introducing an artificial delay greatly decreases the number of references the thread has to perform while spinning.
 
 Unfortunately, this alternative will hurt the delay much more, because the thread will delay every time the lock is referenced, not just when the thread detects the lock has become free.
 
@@ -441,7 +441,7 @@ The answer is neither. For the queueing lock to work correctly, each element of 
 
 ![](https://assets.omscs.io/notes/6D87B21E-1691-43A6-BB9D-9901D9B4E543.png)
 
-This figures shows measurements that were gathered from executing a program that had multiple processes. Each process executed a critical section in a loop, one million times. The number of processes in the system was varied such that there was only one process per processor.
+This figure shows measurements that were gathered from executing a program that had multiple processes. Each process executed a critical section in a loop, one million times. The number of processes in the system was varied such that there was only one process per processor.
 
 The platform that was used was Sequent Symmetry, which has twenty processors, which explains why the number of processors on the graph is capped at 20. This platform is cache coherent with write-invalidate.
 

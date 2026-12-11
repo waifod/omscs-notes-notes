@@ -46,7 +46,7 @@ Once the scheduler selects a task to be scheduled, that task is dispatched onto 
 
 In summary, the objective of the OS scheduler is to choose the next task to run from the ready queue.
 
-How do we decide which task to be selected? This depends on the scheduling policy/algorithm. How does the scheduler accomplish its job? This depends very much on the structure of ready queue, also known as a **runqueue**. The decision of the runqueue and the scheduling algorithm are tightly coupled: a data structure that is optimized for one algorithm may be a poor choice for implementing another.
+How do we decide which task should be selected? This depends on the scheduling policy/algorithm. How does the scheduler accomplish its job? This depends very much on the structure of the ready queue, also known as a **runqueue**. The decision of the runqueue and the scheduling algorithm are tightly coupled: a data structure that is optimized for one algorithm may be a poor choice for implementing another.
 
 ## Run To Completion Scheduling
 **Run To Completion** scheduling assumes that once a task is assigned to a CPU, it will run on that CPU until it is finished.
@@ -110,7 +110,7 @@ Our scheduler now not only needs to know which tasks are runnable, but also each
 
 ![](https://assets.omscs.io/notes/B9E26ED4-074D-4A16-A0C4-8EBB6AB9966D.png)
 
- One dangerous situation that can occur with priority scheduling is **starvation**, in which a low priority tasks is essentially never scheduled because higher priority tasks continually enter the system and take precedence.
+ One dangerous situation that can occur with priority scheduling is **starvation**, in which a low priority task is essentially never scheduled because higher priority tasks continually enter the system and take precedence.
 
 One mechanism to protect against starvation is **priority aging**. In priority aging, the priority of a task is not just the numerical priority, but rather a function of the actual priority and the amount of time the task has spent in the runqueue. This way, older tasks are effectively promoted to higher priority to ensure that they are scheduled in a reasonable amount of time.
 
@@ -132,7 +132,7 @@ Initially, T3 is the only task in the system, so it begins executing. Suppose it
 
 We see that we have a case of **priority inversion** here because T1 which has the highest priority is now waiting on T3 which has the lowest priority. The order of execution should have been T1, T2, T3, but instead was T2, T3, T1.
 
-A solution to this problem would have been to temporarily boost the priority of the mutex owner. When T1 needs to acquire the lock owned by the T3, T3 should have its priority boosted to P1, so it would be scheduled on the CPU. Once T3 releases its mutex, T3 should have its priority dropped back to P3, so T1 can now execute, as T1 is the task with the actual highest priority.
+A solution to this problem would have been to temporarily boost the priority of the mutex owner. When T1 needs to acquire the lock owned by T3, T3 should have its priority boosted to P1, so it would be scheduled on the CPU. Once T3 releases its mutex, T3 should have its priority dropped back to P3, so T1 can now execute, as T1 is the task with the actual highest priority.
 
 We can now see why it is important to keep track of the current owner of the mutex in the mutex data structure.
 
@@ -156,7 +156,7 @@ A further modification that makes sense with round robin is not to wait until th
 ![](https://assets.omscs.io/notes/AED712E3-7C9D-4E10-B5CD-48ACB79788FA.png)
 
 ## Timesharing and Timeslices
-A **timeslice** (also known as a time quantum) is the maximum amount of uninterrupted time that can be given to a task. A task may run for a smaller amount of time than what the timeslice specifies. If the task needs to wait on an I/O operation, or synchronize with another task, the task will execute for less than its timeslice before it is placed on the appropriate queue and preempted. Also, if a higher priority tasks becomes runnable before a lower priority task's timeslice has expired, the lower priority task will be preempted.
+A **timeslice** (also known as a time quantum) is the maximum amount of uninterrupted time that can be given to a task. A task may run for a smaller amount of time than what the timeslice specifies. If the task needs to wait on an I/O operation, or synchronize with another task, the task will execute for less than its timeslice before it is placed on the appropriate queue and preempted. Also, if a higher priority task becomes runnable before a lower priority task's timeslice has expired, the lower priority task will be preempted.
 
 The use of timeslices allows for the tasks to be interleaved. That is, they will be timesharing the CPU. For I/O bound tasks, this is not super critical, as these tasks will often be placed on wait queues. However, for CPU bound tasks, timeslices are the only way that we can achieve timesharing.
 
@@ -166,7 +166,7 @@ Let's compare round robin scheduling with a timeslice of 1 to the FCFS and SJF a
 
 T1 executes for one second, and is completed. T2 executes for one second and is preempted by T3. T3 executes for 1 second and is completed. T2 now executes for 9 seconds (no other tasks are present to preempt it), and it completes.
 
-For metrics, our throughput stays the same (3 tasks in 12 seconds, or 0.25 tasks per second). The wait times are 0, 1, and 2 seconds, so the average wait time is 1 second. The tasks complete at 1, 12, and 3 seconds, so the average completion time is 5.33 seconds. These are on par with SJF (1 second and 5 seconds), but **without** needing the a priori knowledge of execution times, which was said was unfeasible in a real system.
+For metrics, our throughput stays the same (3 tasks in 12 seconds, or 0.25 tasks per second). The wait times are 0, 1, and 2 seconds, so the average wait time is 1 second. The tasks complete at 1, 12, and 3 seconds, so the average completion time is 5.33 seconds. These are on par with SJF (1 second and 5 seconds), but **without** needing the a priori knowledge of execution times, which we said was unfeasible in a real system.
 
 Some of the benefits of  timeslicing are that the short tasks finish sooner, the scheduler is more responsive to changes in the system, and that lengthy I/O operations can be initiated sooner. For example, if T2 is a task that users interact with, it starts only 1 second into the execution, and any I/O it needs can be initiated then. With SJF, T2 would only start after both T1 and T3 complete.
 
@@ -199,7 +199,7 @@ For CPU bound tasks, we are better off choosing a larger timeslice. In fact, if 
 ![](https://assets.omscs.io/notes/033B24F5-0B4D-445D-899E-9CC8A7119851.png)
 
 ## I/O Bound Timeslice Length
-Let's consider two I/O bound tasks that each take 10 seconds to complete. Let's assume that the time to context switch is 0.1 seconds. Let's assume that each task issues an I/O request every 1 second, and that I/O completes in every 0.5 seconds. Let's consider a timeslice value of 1 second and a timeslice value of 5 seconds.
+Let's consider two I/O bound tasks that each take 10 seconds to complete. Let's assume that the time to context switch is 0.1 seconds. Let's assume that each task issues an I/O request every 1 second, and that I/O completes in 0.5 seconds. Let's consider a timeslice value of 1 second and a timeslice value of 5 seconds.
 
 ![](https://assets.omscs.io/notes/C7A8B07E-5DBC-445B-8C9B-639425A92F93.png)
 
@@ -211,7 +211,7 @@ Let's change the scenario and assume only T2 is I/O bound. T1 is now CPU bound.
 
 ![](https://assets.omscs.io/notes/F384B9B2-2367-42EA-B43F-DFAC45DF4626.png)
 
-The metrics for a timeslice value of 1 second do not change. The only function difference we have is that T1 is now explicitly preempted when its timeslice expires as opposed to before when T1 yielded the CPU after issuing its I/O request.
+The metrics for a timeslice value of 1 second do not change. The only functional difference we have is that T1 is now explicitly preempted when its timeslice expires as opposed to before when T1 yielded the CPU after issuing its I/O request.
 
 The metrics for a timeslice value of 5 seconds do change. T1 runs until its timeslice expires at T=5. T2 then runs for only 1 second until it issues its I/O request. T1 then runs again for 5 seconds and completes. Finally T2 is the only runnable task left, so it runs alone until it completes.
 
@@ -222,7 +222,7 @@ For I/O bound tasks, we want a smaller timeslice. We can keep throughput up and 
 ## Summarizing Timeslice Length
 CPU bound tasks prefer longer timeslices as this limits the number of context switching overheads that the scheduling will introduce. This ensures that CPU utilization and throughput will be as high as possible.
 
-On the other hand, I/O bound tasks prefer short timeslices. This allows I/O bound tasks to issue I/O requests as soon as possible, and as a result this keeps CPU and device utilization high and well improves user-perceived performance (remember wait times are low).
+On the other hand, I/O bound tasks prefer short timeslices. This allows I/O bound tasks to issue I/O requests as soon as possible, and as a result this keeps CPU and device utilization high and improves user-perceived performance (remember wait times are low).
 
 ### Timeslice Quiz
 On a single CPU system, there are 10 I/O bound tasks and 1 CPU bound task. The I/O bound tasks issue an I/O operation after every 1 ms of CPU compute time, and each I/O operation takes 10 ms to complete. The context switching overhead is 0.1 ms, and all tasks are long running. What is the CPU utilization (rounded to the nearest percent) for a round robin scheduler with a 1 ms timeslice? With a 10 ms timeslice?
@@ -245,7 +245,7 @@ For example, the most I/O intensive tasks go in a queue with an 8 ms timeslice, 
 
 ![](https://assets.omscs.io/notes/E73C69B5-5984-42BF-A68B-3E495829C2A3.png)
 
-This solution is beneficial because it provides timeslicing benefits for I/O bound tasks, while also avoid timeslicing overheads for CPU bound tasks.
+This solution is beneficial because it provides timeslicing benefits for I/O bound tasks, while also avoiding timeslicing overheads for CPU bound tasks.
 
 How do you know if a task is CPU or I/O intensive?
 
@@ -274,9 +274,9 @@ The O(1) scheduler borrows from the MLFQ scheduler in that each priority level i
 
 The scheduler assigns the smallest timeslice values to the low-priority, CPU bound tasks, and assigns the largest timeslice values to the more interactive tasks.
 
-The feedback for the task depends on how long the task spent sleeping during its timeslice. Sleeping refers to time spent idling or waiting. If a task spends more time sleeping, this means it is a more interactive tasks, and its priority is boosted (priority - 5). If a task spends less time sleeping, this means it is a more computationally intensive task, and its priority is lowered (priority + 5, up to a maximum).
+The feedback for the task depends on how long the task spent sleeping during its timeslice. Sleeping refers to time spent idling or waiting. If a task spends more time sleeping, this means it is a more interactive task, and its priority is boosted (priority - 5). If a task spends less time sleeping, this means it is a more computationally intensive task, and its priority is lowered (priority + 5, up to a maximum).
 
-The runqueue in the O(1) scheduler is implemented as two arrays of tasks.  Each array elements points to the first runnable task at that priority level.
+The runqueue in the O(1) scheduler is implemented as two arrays of tasks.  Each array element points to the first runnable task at that priority level.
 
 The two arrays are **active** and **expired**.
 
@@ -293,7 +293,7 @@ The two arrays also act as an aging mechanism: high priority tasks eventually co
 The O(1) scheduler was introduced in Linux 2.5 by Ingo Molnar. Despite its constant time add/select functionality, though, this scheduler significantly hurt the performance of interactive tasks. As typical applications became more time sensitive (think Skype, movie streaming, gaming), the jitter introduced by the O(1) scheduler became unacceptable. For this reason, the O(1) scheduler was replaced by the **completely fair scheduler** (CFS) in Linux 2.6.23, which is now the default scheduler. Both schedulers were developed by the same person, and both are part of the standard Linux distribution, so it is possible to switch back to the O(1) scheduler.
 
 ## Linux CFS Scheduler
-One problem with the O(1) is that once a task enters the expired queue, it will not get a chance to run again until all other tasks in the active queue have executed for their timeslices. This is a problem for interactive tasks, introducing jitter into interactions that should appear seamless.
+One problem with the O(1) scheduler is that once a task enters the expired queue, it will not get a chance to run again until all other tasks in the active queue have executed for their timeslices. This is a problem for interactive tasks, introducing jitter into interactions that should appear seamless.
 
 In addition, the scheduler in general doesn't make any **fairness** guarantees. Intuitively, fairness is the concept that in a given time interval, a task should be able to run for an amount of time that is proportional to its priority. There are multiple formal definitions of fairness.
 
@@ -305,7 +305,7 @@ CFS uses a **red-black tree** as a runqueue structure. Red black trees are self-
 
 Tasks are ordered in the tree based on the amount of time that they spent running on the CPU, a quantity known as **vruntime** (virtual runtime). CFS tracks this quantity to the nanosecond.
 
-This runqueue has the property that for a given node, all nodes to the left have lower vruntimes and therefore need to be scheduled sooner, while all nodes to the right, have larger vruntimes and therefore can wait longer. Each internal node corresponds to a task; the leaves play no role in the scheduler.
+This runqueue has the property that for a given node, all nodes to the left have lower vruntimes and therefore need to be scheduled sooner, while all nodes to the right have larger vruntimes and therefore can wait longer. Each internal node corresponds to a task; the leaves play no role in the scheduler.
 
 The CFS algorithm always schedules the node with the least amount of vruntime in the system, which is typically the leftmost node of the tree. Periodically, CFS will increment the vruntime of the task that is currently executing on the CPU, at which point it will compare this vruntime with the vruntime of the leftmost task in the tree. If the currently running task has a smaller vruntime than the leftmost node, it will keep running; otherwise, it will be preempted in favor of the leftmost node, and will be inserted appropriately back into the tree.
 
@@ -315,7 +315,7 @@ CFS uses one runqueue structure for all of the priority levels, unlike the per-p
 
 In summary, task selection from the runqueue takes constant time. Adding a task to the runqueue takes log time relative to the total number of tasks in the system. Given typical levels of load in current systems, this log(n) time is acceptable.
 
-It is possible that the log(n) performance of the addition step may limit the use of this scheduler as the number of tasks a system can handler increases past a certain threshold. At some point, the search may be on for a fair scheduler than can select and add in constant time.
+It is possible that the log(n) performance of the addition step may limit the use of this scheduler as the number of tasks a system can handle increases past a certain threshold. At some point, the search may be on for a fair scheduler that can select and add in constant time.
 
 ### Linux Schedulers Quiz
 What was the main reason the Linux O(1) scheduler was replaced by the CFS scheduler?
@@ -331,7 +331,7 @@ Before we can talk about scheduling on multiprocessor systems, it is important t
 
 In a **shared memory multiprocessor**, there are multiple CPUs. Each CPU has its own private L1/L2 cache, as well as a last-level cache (LLC) which may or may not be shared amongst the CPUs. Finally, there is system memory (DRAM) which is shared across the CPUs.
 
-In a **multicore** system, each CPU can have multiple internal cores. Each core has it's own private L1/L2 cache, and the CPU as a whole shares an LLC. DRAM is present in this system as well. Dual-core CPUs are common in client devices like laptops and cell phones, while servers commonly have multiple CPUs with six or eight cores each.
+In a **multicore** system, each CPU can have multiple internal cores. Each core has its own private L1/L2 cache, and the CPU as a whole shares an LLC. DRAM is present in this system as well. Dual-core CPUs are common in client devices like laptops and cell phones, while servers commonly have multiple CPUs with six or eight cores each.
 
 ![](https://assets.omscs.io/notes/4CF9EA4E-5B8F-4B27-B0EC-397F76E05656.png)
 
@@ -354,7 +354,7 @@ The reason why we have to context switch among threads is because the CPU only h
 
 ![](https://assets.omscs.io/notes/DA77AC78-FEB2-4DB0-B12C-F84B43FF7D24.png)
 
-We call this **hyperthreading**. In hyperthreading, we have multiple hardware-supported execution context. We still have one CPU - so only one of these threads will execute at a given time - but context switching amongst the threads is very fast.
+We call this **hyperthreading**. In hyperthreading, we have multiple hardware-supported execution contexts. We still have one CPU - so only one of these threads will execute at a given time - but context switching amongst the threads is very fast.
 
 This mechanism is referred to by many names:
 
@@ -367,7 +367,7 @@ Modern platforms often support two hardware threads, though some high performanc
 
 If hyperthreading is enabled, each of these hardware contexts appears to the scheduler as an entity upon which it can schedule tasks.
 
-One of the decisions that the scheduler will have to make is which two threads to schedule on this hardware contexts. If the amount of time a thread is idling is greater than the amount of time to context switch twice, it makes sense to context switch. Since a hardware context switch is on the order of cycles and DRAM access is on the order of hundreds of cycles, hyperthreading can be used to hide memory access latency.
+One of the decisions that the scheduler will have to make is which two threads to schedule on these hardware contexts. If the amount of time a thread is idling is greater than the amount of time to context switch twice, it makes sense to context switch. Since a hardware context switch is on the order of cycles and DRAM access is on the order of hundreds of cycles, hyperthreading can be used to hide memory access latency.
 
 ## Scheduling for Hyperthreading Platforms
 To understand what is required from a scheduler in a hyperthreaded platform we first need to make some assumptions.
@@ -443,13 +443,13 @@ Fedorova speculates that a more concrete metric to help determine if a thread is
 
 Given that there is no CPI counter on the processor that Fedorova uses - and computing something like 1 / IPC would require unacceptable software intervention - she uses a simulator in which the CPU is assumed to have a CPI counter. Her hope is that if she can demonstrate that CPI is a useful metric, hardware engineers will add this counter to future architectures.
 
-To explore this question, Fedorova simulates a system that has 4 cores, with each core have a 4-way SMT, for a total of 16 hardware execution contexts.
+To explore this question, Fedorova simulates a system that has 4 cores, with each core having a 4-way SMT, for a total of 16 hardware execution contexts.
 
 > **Paper (Fedorova et al.):** The simulated core is not SMT. Section 3 models fine-grained multithreading (Laudon et al.): the core has one set of functional units and interleaves the threads by switching context on every cycle, so at most one instruction issues per cycle and the per-core IPC maxes out at 1. The paper names SMT (multiple sets of functional units, instructions from several threads issued in the same cycle) as the alternative design it deliberately did not take, choosing a simple RISC core to fit more cores on the chip. The lecture labels the whole platform SMT, which the course also treats as a synonym for hyperthreading.
 
 Next, she wants to vary the threads that get assigned to these hardware contexts based on their CPI, so she creates a synthetic workload where her threads have a CPI of 1, 6, 11, and 16. The threads with the CPI of 1 will be the most CPU-intensive, while the threads with the CPI of 16 will be the most memory-intensive. The overall workload mix has four threads of each kind.
 
-She wants to assess is the overall performance when a specific mix of threads gets assigned to each of these 16 hardware contexts, and she uses IPC as the metric. Given that the maximum number of cores is 4, the maximum IPC is 4.
+She wants to assess the overall performance when a specific mix of threads gets assigned to each of these 16 hardware contexts, and she uses IPC as the metric. Given that the maximum number of cores is 4, the maximum IPC is 4.
 
 She runs four experiments, (a) - (d), with each core having a specific composition of threads, manually and statically assigned to mimic the decisions a scheduler would make. In (a), every core runs the identical mix of CPI 1, 6, 11, and 16. In (d), each core runs a very different mix: all of the tasks on core 0 have a CPI of 1, while all of the tasks on core 3 have a CPI of 16. Experiments (b) and (c) fall between these two extremes.
 
@@ -460,9 +460,9 @@ Here are the results for the four experiments.
 
 ![](https://assets.omscs.io/notes/F39D7297-567A-4D1C-8B45-56285FCC173A.png)
 
-In the first two experiments, we have a fairly well balance mix of high- and low-CPI threads across the cores. We see that in these two cases, the processor pipeline was well-utilized and our IPC is high. It is not the maximum IPC of 4, but it is fairly high.
+In the first two experiments, we have a fairly well balanced mix of high- and low-CPI threads across the cores. We see that in these two cases, the processor pipeline was well-utilized and our IPC is high. It is not the maximum IPC of 4, but it is fairly high.
 
-In the last two experiments, each of the cores were assigned tasks with similar - or in the case of the final experiment, identical - CPI values. We can see that in these two cases, the processor pipeline was much more poorly utilized. Threads either spent a lot of time in contention with one another - in the case of CPU bound tasks - or the CPU spent a lot of time idling - in the case of memory-bound tasks. Regardless, our IPC dropped significantly. Cores 0 and 1, which held mostly low-CPI (compute intensive) tasks, had a lot of contention for the pipeline, while cores 2 and 3, which held mostly memory intensive tasks, contributed very little to the aggregate IPC.
+In the last two experiments, each of the cores was assigned tasks with similar - or in the case of the final experiment, identical - CPI values. We can see that in these two cases, the processor pipeline was much more poorly utilized. Threads either spent a lot of time in contention with one another - in the case of CPU bound tasks - or the CPU spent a lot of time idling - in the case of memory-bound tasks. Regardless, our IPC dropped significantly. Cores 0 and 1, which held mostly low-CPI (compute intensive) tasks, had a lot of contention for the pipeline, while cores 2 and 3, which held mostly memory intensive tasks, contributed very little to the aggregate IPC.
 
 > **Paper (Fedorova et al.):** Section 5 gives the magnitudes: schedules (a) and (b) perform twice as well as schedule (d) and 1.5 times better than schedule (c). In the poor schedules the CPI-1 threads are packed together (two cores of 1, 1, 6, 6 in (c); one core of 1, 1, 1, 1 in (d)), so those cores are saturated while the cores holding only high-CPI (memory-bound) threads are under-utilized.
 
@@ -474,7 +474,7 @@ In order to answer this, Fedorova profiled a number of applications from several
 
 ![](https://assets.omscs.io/notes/CC98A928-2A37-420E-A949-F801FA2DEB7E.png)
 
-What we can see is that most of the values are quite cluttered together. We do not see the distinct values presented in the synthetic workload. Most CPIs range from 2.5 - 4.5 (read off the lecture graphic).
+What we can see is that most of the values are quite clustered together. We do not see the distinct values presented in the synthetic workload. Most CPIs range from 2.5 - 4.5 (read off the lecture graphic).
 
 Because CPI isn't that different across applications, it may not be the most instructive metric to inform scheduling decisions.
 

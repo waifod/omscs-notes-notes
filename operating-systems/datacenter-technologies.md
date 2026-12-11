@@ -21,12 +21,12 @@ Most commonly, these services are divided into three tiers. The **presentation t
 
 These different tiers do not need to run as separate processes on separate machines. What makes sense depends on the service complexity, the resource requirements, the expected loads, and the underlying technologies. For example, the Apache HTTP web server can fulfill the presentation tier and the business logic tier: it serves the static content, and, as part of the same process, PHP modules generate the dynamic content.
 
-Many **middleware** components exists to connect and coordinate these tiers. They provide commonly used functionality, such as messaging services, service configuration and management, security, accounting, some persistence guarantees, and recovery management.
+Many **middleware** components exist to connect and coordinate these tiers. They provide commonly used functionality, such as messaging services, service configuration and management, security, accounting, some persistence guarantees, and recovery management.
 
 Multiprocess configurations will need to communicate via some form of IPC, which we have discussed previously, such as RPC or RMI (in Java-based architectures), plus optimizations based on shared memory when different processes run on the same machine.
 
 ## Internet Service Architectures
-For services that need to deal with high or variable requests rates, choosing a configuration that requires multiple processes - potentially on multiple nodes - becomes necessary.
+For services that need to deal with high or variable request rates, choosing a configuration that requires multiple processes - potentially on multiple nodes - becomes necessary.
 
 We can **scale out** a service deployment by running the service on more nodes. Multiprocess configurations are the easiest way to deal with increases in incoming request rates.
 
@@ -35,7 +35,7 @@ A front-end load-balancing component would route the incoming request to an appr
 Behind the load balancer, we can have one of two different setups. In a **homogenous** setup, all nodes are able to execute any possible step in the request processing pipeline, for any request that can come in. In a **heterogenous** setup, nodes execute some specific steps in the request processing, for only some request types.
 
 ## Homogenous Architectures
-Any node in a functionally homogenous setup can process any type of request and can perform any of the processing actions that is required in the end-to-end request processing.
+Any node in a functionally homogenous setup can process any type of request and can perform any of the processing actions that are required in the end-to-end request processing.
 
 The benefit of this is that the front-end (load balancer) can be kept very simple. It doesn't have to keep track of which node can service which type of request; instead, it can assign requests in a round-robin manner to the next available node. The front-end could also be enhanced in a simple way, keeping some information about CPU loads or utilization on the other nodes and using that to direct requests.
 
@@ -59,7 +59,7 @@ One benefit of this approach is that the system can benefit from caching and loc
 
 One downside of this approach is that the front-end needs to be more complex. The front-end now needs to perform some request parsing to determine to which node it should route the request.
 
-In addition, the overall management of this system becomes more complex. When a machine fails, or requests increases, it is important to understand which types of servers need to be scaled out.  
+In addition, the overall management of this system becomes more complex. When a machine fails, or requests increase, it is important to understand which types of servers need to be scaled out.  
 
 Also, if something changes fundamentally in the workload pattern, the server layout needs to be reconfigured. It's not as easy as scaling up or down. We can't just redirect the excess requests to other nodes if those nodes are not capable of processing that kind of action or serving that kind of data, even if those nodes are otherwise idling. As a result, it is much easier in these environments to end up with nodes that become hotspots, with long backlogs of pending requests.
 
@@ -95,9 +95,9 @@ In a week, Animoto had scaled up the number of servers it used by two orders of 
 There's no way they would have been able to respond to this demand if they had gone the traditional route of owning and managing their own infrastructure. They could not have brought in, installed, wired, and configured that many machines in such a short time, even if they somehow had the physical space for them and sufficient power to run them.
 
 ## Cloud Computing Requirements
-Traditionally, business would need to buy and configure the resources that were needed for their services. The number of resources to buy/configure would be based on the peak expected demand for those services.
+Traditionally, a business would need to buy and configure the resources that were needed for their services. The number of resources to buy/configure would be based on the peak expected demand for those services.
 
-If the demand exceeded the expected capacity, the business would into a situation where requests have to be dropped, which would result in lost opportunity.
+If the demand exceeded the expected capacity, the business would run into a situation where requests have to be dropped, which would result in lost opportunity.
 
 ![](https://assets.omscs.io/notes/57336766-5450-410E-A7EA-44AD6A68CEEC.png)
 
@@ -164,7 +164,7 @@ NIST, which adopted a definition for cloud computing in 2011, also defined diffe
 
 In **public clouds**, the infrastructure belongs to the cloud provider, and third party customers/tenants (anyone with a credit card) can rent the hardware to perform their computational tasks. Amazon EC2 is a public cloud.
 
-In **private clouds**, the infrastructure and software is owned by the same entity. Cloud computing technology is leveraged to maintain some of the flexibility/elasticity on machines that are in-house. Amazon originally used the technology it later opened up as AWS internally, to provision its physical infrastructure elastically and dynamically across its own applications and services.
+In **private clouds**, the infrastructure and software are owned by the same entity. Cloud computing technology is leveraged to maintain some of the flexibility/elasticity on machines that are in-house. Amazon originally used the technology it later opened up as AWS internally, to provision its physical infrastructure elastically and dynamically across its own applications and services.
 
 **Hybrid clouds** combine public and private clouds. Private clouds may comprise the main compute resources for the applications, with failover/spikes being handled on public cloud resources. In addition, public clouds may be used for auxiliary tasks, such as load testing.
 
@@ -181,7 +181,7 @@ At the other extreme, you can use cloud computing services to provide you with a
 
 A **Platform as a Service** (PaaS) provides you with certain APIs to allow you to develop certain types of applications. The platform provides an execution environment, which includes the OS and other tools necessary for the application to run in that environment. Google App Engine is an example of a PaaS platform. This PaaS provides everything needed to develop android applications. Windows Azure was originally a PaaS offering for developing and running .NET applications.
 
-At the lowest level, clouds can provide infrastructure instances, like compute instances that consist of the CPUs with accompanying memory, storage and network infrastructure. Amazon EC2 is a such a model of this **Infrastructure as a Service** (IaaS). These instances can also include other hardware resources such as GPUs.
+At the lowest level, clouds can provide infrastructure instances, like compute instances that consist of the CPUs with accompanying memory, storage and network infrastructure. Amazon EC2 is such a model of this **Infrastructure as a Service** (IaaS). These instances can also include other hardware resources such as GPUs.
 
 These types of clouds still don't provide access to the physical resources directly, rather only the virtualized resources. It is often the case that you are sharing the physical resources with other tenants. That being said, Amazon does provide high-performance instances that are single tenant, where the VM runs independently on physical hardware; the same applies to GPU-enabled instances. This is due to the technical challenge of reaching sufficient performance for these instances in a virtualized environment.
 
@@ -196,12 +196,12 @@ Once scale is introduced, failures become inevitable. The probability of system 
 
 Clouds are shared resources, so cloud management has to provide mechanisms that guarantee performance and  isolation across these multi-tenant environments. Misbehaving tenants should not be able to wreak havoc on other tenants and/or the entire system.
 
-Clouds must also make guarantees with regards to the privacy of their client's data and the security of the execution environment that they provide to their clients. These guarantees apply not just across tenants: the cloud provider must not access or take advantage of the state managed by individual tenants, and, the other way around, the cloud platform must be protected from vulnerabilities within a single tenant, so that one tenant cannot affect the entire platform.
+Clouds must also make guarantees with regards to the privacy of their clients' data and the security of the execution environment that they provide to their clients. These guarantees apply not just across tenants: the cloud provider must not access or take advantage of the state managed by individual tenants, and, the other way around, the cloud platform must be protected from vulnerabilities within a single tenant, so that one tenant cannot affect the entire platform.
 
 ## Cloud Enabling Technologies
 A number of technologies are needed in order for cloud computing to be performed correctly and efficiently.
 
-Virtualization technologies is needed to provide fungible resources that can be dynamically repurposed for different customer needs.
+Virtualization technologies are needed to provide fungible resources that can be dynamically repurposed for different customer needs.
 
 In addition, resource-provisioning and -scheduling technologies are required to enable the dynamic provisioning and scheduling of the infrastructure resources. **mesos** and **yarn** (Hadoop's YARN) are technologies that address this issue.
 

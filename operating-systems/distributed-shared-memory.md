@@ -21,14 +21,14 @@ Managing distributed shared memory is like managing the tools and toy parts acro
 For DSM, placement means putting the contents of a page in physical memory close to the process that created or will use that content. Migration means a policy for moving remote content to the local node, for example by copying the memory page from the remote to the local physical memory. Since a page may be accessed concurrently by multiple processes and multiple copies of it may exist, the sharing rules establish how operations are ordered and propagated across the copies, so that there is a consistent view of the entire memory.
 
 ## Reviewing DFS
-Distributed file systems are an example of a distributed service in which the state - the files - are stored on some set of server nodes and are then accessed by some set of client nodes. The servers own and manage the state, and provide a service - the file access operations - which are requested by the clients and operate on the state.
+Distributed file systems are an example of a distributed service in which the state - the files - is stored on some set of server nodes and is then accessed by some set of client nodes. The servers own and manage the state, and provide a service - the file access operations - which are requested by the clients and operate on the state.
 
 The primary focus of the DFS lesson was the caching mechanisms, which were useful to improve performance as seen by clients and scalability as supported by the servers.
 
 We didn't talk about how the multiple file servers share and coordinate the application state amongst themselves. We also didn't talk about the scenario in which all of the nodes in the system were both servers and clients (peers).
 
 ## Peer Distributed Applications
-Often it is hard to distinguish between servers and clients in a system. The state of an application can be shared across all nodes, with different nodes both requesting and serving state at different points in times.
+Often it is hard to distinguish between servers and clients in a system. The state of an application can be shared across all nodes, with different nodes both requesting and serving state at different points in time.
 
 Big data applications are an example: analytics and mining codes run on every node and access state distributed across all the other nodes. In a large web search application like Google, the information about every web page is stored on many machines and also processed on all of them. Facebook and YouTube store billions of images and videos, and the code that transforms or transcodes them may run on a different node from the one storing the content.
 
@@ -103,7 +103,7 @@ Instead, we can look at larger granularities for sharing:
 
 Variables are a meaningful unit from a programmer's perspective, so maybe DSM solutions can operate at the level of variable granularity, with the programmer explicitly telling the DSM system how and when individual variables should be shared. Unfortunately, this is likely still too fine-grained. Many variables are only a few bytes long, like integers, making it likely that we will still incur very high coherence traffic overheads.
 
-Using something larger, like a page or object makes more sense. If the DSM system is to be integrated at the operating system level, page-based granularity makes sense since the OS doesn't understand objects. The OS would track when pages are modified and trigger the necessary messages to remote nodes. Pages are larger than variables (a common page size is 4 KB), so it's possible to amortize the cost of remote access across these larger granularities.
+Using something larger, like a page or object, makes more sense. If the DSM system is to be integrated at the operating system level, page-based granularity makes sense since the OS doesn't understand objects. The OS would track when pages are modified and trigger the necessary messages to remote nodes. Pages are larger than variables (a common page size is 4 KB), so it's possible to amortize the cost of remote access across these larger granularities.
 
 With some help from a compiler, application level objects can be laid out on different pages, and then we can rely on the page-based operating system level mechanism.
 
@@ -147,7 +147,7 @@ With multiple readers and multiple writers, migrating the state all over the pla
 
 > **Paper (Protic et al.):** The paper names this flip-back-and-forth effect **thrashing** and dedicates a mechanism to it ("Avenues for performance improvement," p.67): the Mirage system defines a time window during which a site is guaranteed to hold a page uninterruptedly after acquiring it, tunable statically or dynamically to the application's processor locality, so that an alternating sequence of accesses from different sites does not make migration the predominant activity.
 
-In this case, we use **replication** to copy the state on multiple nodes, potentially on all nodes. Caching, which creates a copy of the state on each node where the state was accessed, leads to similar behavior. While this solution is more general, it requires the consistency management. We have to make sure that writes are correctly ordered and that the most recent copies of the state are propagated across nodes for up-to-date reads.
+In this case, we use **replication** to copy the state on multiple nodes, potentially on all nodes. Caching, which creates a copy of the state on each node where the state was accessed, leads to similar behavior. While this solution is more general, it requires consistency management. We have to make sure that writes are correctly ordered and that the most recent copies of the state are propagated across nodes for up-to-date reads.
 
 One way to control the consistency overhead is to limit the number of replicas that can exist in the system at any time, since the overhead is proportional to the number of replicas.
 
@@ -165,9 +165,9 @@ Caveat: with multiple concurrent writes, caching and replication can also lead t
 ## DSM Design: Consistency Management
 Once we permit multiple copies of the same data page to be stored in multiple locations, it becomes important to think about maintaining consistency.
 
-DSM systems are expected to behave similar to SMP systems. Recall from the synchronization lesson that SMP manages consistency via write-invalidate (other cached copies are invalidated) or write-update (other cached copies receive the new value).
+DSM systems are expected to behave similarly to SMP systems. Recall from the synchronization lesson that SMP manages consistency via write-invalidate (other cached copies are invalidated) or write-update (other cached copies receive the new value).
 
-These coherence operations are triggered by the shared memory support in the hardware on every single write operation. The overhead of supporting this strategy in a DSM system are too high, once network costs are considered. Instead, DSM uses coherence operations more similar to those from the DFS lecture.
+These coherence operations are triggered by the shared memory support in the hardware on every single write operation. The overhead of supporting this strategy in a DSM system is too high, once network costs are considered. Instead, DSM uses coherence operations more similar to those from the DFS lecture.
 
 One option is to **push** invalidation messages when data is written to. This is similar to the server-based approach that we talked about in the DFS lecture. Remember, though, that state management in DSM is done by all peers; there are no clients and servers per se.
 
@@ -189,7 +189,7 @@ Push is eager because it forces propagation immediately, and pessimistic because
 
 > **Paper (Protic et al.):** The paper attaches the eager/lazy distinction to specific named consistency models rather than to coherence triggering in general ("Memory consistency models," p.75). In its terminology, release consistency propagates modifications on each release and is "sometimes called eager consistency," while lazy release consistency postpones propagation until the next relevant acquire and sends only the modifications associated with the chain of synchronization operations on that specific lock. The eager example is the Dash and Munin systems; the lazy example is TreadMarks.
 
-Regardless of which strategy we chose, when these methods get triggered (after every write, or periodically every few seconds or milliseconds) depends on the consistency model for the shared state.
+Regardless of which strategy we choose, when these methods get triggered (after every write, or periodically every few seconds or milliseconds) depends on the consistency model for the shared state.
 
 ## DSM Architecture
 Let's look at how a DSM system can be designed.
@@ -256,7 +256,7 @@ This is needed for two reasons.
 
 First, the DSM layer needs to detect whether an access is local or remote, so that it can create and send a message requesting access if the memory is nonlocal.
 
-Second, the DSM layers needs to detect that a node is performing an update operation to a locally-controlled portion of the shared memory, so it can trigger the necessary coherence messages.
+Second, the DSM layer needs to detect that a node is performing an update operation to a locally-controlled portion of the shared memory, so it can trigger the necessary coherence messages.
 
 These overheads should be avoided when accessing local, non-shared state; thus, we would like to be able to dynamically engage and disengage DSM when necessary based on the type of accesses that are being performed.
 
@@ -268,7 +268,7 @@ Whenever we need to perform an access to a remote address, there will not be a v
 
 Similarly, whenever content is cached on a node, the DSM layer will ensure that that memory is write-protected, which will cause a trap if anyone tries to modify it. This will turn control over to the operating system, which will pass the relevant information over to the DSM layer in order to generate coherence messages.
 
-When implementing a DSM system, it can also be useful to leverage additional information made available by the MMU. For example, we can track whether a page is dirty or whether a page has been accessed. This can allows us to implement different consistency policies.
+When implementing a DSM system, it can also be useful to leverage additional information made available by the MMU. For example, we can track whether a page is dirty or whether a page has been accessed. This can allow us to implement different consistency policies.
 
 For an object-based DSM system that is implemented at the level of the programming language runtime, the implementation can consider similar types of mechanisms that leverage the underlying operating system services.  As an alternative, everything can be realized in software with support from the compiler, which generates code that checks on every single object reference whether the object is local or remote and whether it is being modified.
 
@@ -336,7 +336,7 @@ For example, if P1 later writes z to m3, no process may see z at m3 and only aft
 > **Paper (Protic et al.):** The paper states sequential consistency as: all processors observe the same interleaving of reads and writes issued in sequences by individual processors ("Memory consistency models," p.72-74). The paper also describes a model the lesson skips, **processor consistency**, which sits between sequential and weak: all processors must observe the writes of any one processor in the order that processor issued them, but different processors need not agree on the interleaving of writes from *different* processors, and reads are allowed to bypass writes in the service queue. VAX 8800, Plus, Merlin, and RMS are its examples.
 
 ## Causal Consistency
-Forcing all processes to see the exact same order on all updates may be an overkill.
+Forcing all processes to see the exact same order on all updates may be overkill.
 
 ![](https://assets.omscs.io/notes/0A182699-4585-47FD-B1C7-AC089170ACD0.png)
 
@@ -348,7 +348,7 @@ Furthermore, the update to m2 was not dependent on the update to m1.
 
 In this example, the value at m2 was written after the value at m1 was read. In this case, there may be a relationship between the update at m2 and the value at m1. The value written to m2 may depend on the value read from m1.
 
-Based on the observation of this potential dependency, it is not okay that P4 sees that value of m2 updated to Y before seeing the value of m1 updated to X.
+Based on the observation of this potential dependency, it is not okay that P4 sees the value of m2 updated to Y before seeing the value of m1 updated to X.
 
 Causal consistency models guarantee that they will detect the possible causal relationship between updates, and if updates are causally related then the memory will guarantee that those writes will be correctly ordered.
 
@@ -391,7 +391,7 @@ Once a synchronization is performed on P2, P2 will see all of the previous updat
 
 > **Paper (Protic et al.):** The paper's definition of weak consistency carries a guarantee the lesson leaves implicit: the synchronization accesses *themselves* must be sequentially consistent ("Memory consistency models," p.74). Formally, a synchronization access waits for all previous accesses to complete, while ordinary reads and writes wait only for completion of previous synchronization accesses; memory is required to be consistent only at synchronization points. The lesson describes the visibility effect of a sync but not that syncs are ordered sequentially among themselves. Sun's SPARC uses a variant of weak consistency.
 
-While in this model, we use a single synchronization operation for all of the variables in the system, it is possible to have solutions where different synchronization operations are associated with some subset of the state, for instance with a granularity of individual pages.
+While in this model we use a single synchronization operation for all of the variables in the system, it is possible to have solutions where different synchronization operations are associated with some subset of the state, for instance with a granularity of individual pages.
 
 It is also possible to separate the synchronization types into two different operations.
 
@@ -401,7 +401,7 @@ Similarly, a system may provide an **exit/release** point, which can be invoked 
 
 > **Paper (Protic et al.):** The paper treats these as two separate named models beyond weak consistency, and its naming does not line up with the lesson's "entry/acquire" label ("Memory consistency models," p.74-77). **Release consistency** is the model that splits a synchronization access into *acquire* and *release*: ordinary accesses may execute only after prior acquires on the same processor, and a release may execute only after prior ordinary reads and writes complete. That acquire/release pair is exactly what the lesson describes here. **Entry consistency** is a distinct, more aggressive model that additionally requires every ordinary shared variable to be associated with a specific synchronization variable, so that an acquire propagates only the subset of data that variable guards; Midway first implemented it. So the lesson's acquire/release mechanism is release consistency, and "entry" is a different model that the lesson's single acquire/release pair does not fully capture.
 
-These finer-grained operations ensure that the system controls that overheads that are imposed by the DSM layer. The goal of this control is to limit the required data movement and coherence operations that will be exchanged among the nodes in the system. As a result, the DSM layer will have to maintain some additional state to keep track of the different operations it needs to support.
+These finer-grained operations ensure that the system controls the overheads that are imposed by the DSM layer. The goal of this control is to limit the required data movement and coherence operations that will be exchanged among the nodes in the system. As a result, the DSM layer will have to maintain some additional state to keep track of the different operations it needs to support.
 
 All models that introduce synchronization primitives in addition to plain reads and writes are referred to as **weak consistency models**. They let the system control one aspect of its overheads, but they introduce additional overheads needed to support the added operations.
 

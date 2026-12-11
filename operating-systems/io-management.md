@@ -59,7 +59,7 @@ Devices interface with the rest of the system via a controller that is typically
 
 ![](https://assets.omscs.io/notes/38B48ADB-1EC5-4771-A87B-92D9102ADA69.png)
 
-In this figure, all of the the controllers are connected to the rest of the system via a **Peripheral Component Interconnect** (PCI) bus.
+In this figure, all of the controllers are connected to the rest of the system via a **Peripheral Component Interconnect** (PCI) bus.
 
 Modern platforms typically support **PCI Express**, which is more technologically advanced than PCI-X and PCI. PCI Express has more bandwidth, is faster, has lower latency, and supports more devices than PCI-X. For compatibility reasons, though, platforms also include older technologies, typically PCI-X (PCI extended), the follow-on to the original PCI standard, because it is compatible with PCI.
 
@@ -72,7 +72,7 @@ Operating systems support devices via **device drivers**.
 
 ![](https://assets.omscs.io/notes/BE7972F7-6118-4819-95D2-EFE8A38524FB.png)
 
-Device drivers are device-specific software components. The operating systems needs to include a device driver for every type of device that is included in the system.
+Device drivers are device-specific software components. The operating system needs to include a device driver for every type of device that is included in the system.
 
 Device drivers are responsible for all aspects of device *access*, *management* and *control*. This includes logic that determines how requests are passed from higher level components to the device and how those components respond to errors or notifications from the device. Generally, device drivers govern any device-specific configuration/operation details.
 
@@ -89,9 +89,9 @@ Devices can be roughly grouped into categories.
 
 **Network devices** are somewhere in between. They deliver more than a character at a time, but their granularity is not a fixed block size. They are more like a stream of data chunks of potentially different sizes.
 
-The interface a devices exposes to the operating system is standardized based on the type of device. All block devices should support operations for reading and writing a block of data. All character devices should support operations to get and put a character.
+The interface a device exposes to the operating system is standardized based on the type of device. All block devices should support operations for reading and writing a block of data. All character devices should support operations to get and put a character.
 
-Internally, the operating system maintains some representation for each of the devices available on the platform. This is typically done using a file abstraction where each file represents a device. This allows the operating system to interact with devices via the same interface is already maintains for interacting with files. That being said, these operations will be handled in some device specific manner.
+Internally, the operating system maintains some representation for each of the devices available on the platform. This is typically done using a file abstraction where each file represents a device. This allows the operating system to interact with devices via the same interface it already maintains for interacting with files. That being said, these operations will be handled in some device specific manner.
 
 On UNIX-like systems, all devices appear as files under the `/dev` directory. They are special files, not stored on the real filesystem; they are treated by the special filesystems **tmpfs** and **devfs**.
 
@@ -123,7 +123,7 @@ Listing the contents of the `/dev` directory (for instance with `ls /dev`) in a 
 ## CPU/Device Interactions
 The device registers appear to the CPU as memory locations at a specific physical address. When the CPU writes to these locations, the integrated PCI controller realizes that these accesses should be routed to the appropriate device.
 
-This means that a portion of the physical memory on the system is dedicated for device interactions. We call this **memory-mapped I/O**. The portion of the memory that is reserved for these interactions is controlled by the **Base Address Registers** (BAR), which determine how much memory, starting at which address, will be used by a particular device. These registers get configured during the boot process in accordance to the PCI protocol.
+This means that a portion of the physical memory on the system is dedicated for device interactions. We call this **memory-mapped I/O**. The portion of the memory that is reserved for these interactions is controlled by the **Base Address Registers** (BAR), which determine how much memory, starting at which address, will be used by a particular device. These registers get configured during the boot process in accordance with the PCI protocol.
 
 In addition, the CPU can access devices via special instructions. x86 platforms specify certain in/out instructions that are used for accessing devices. Each instruction needs to specify the target device - the I/O port - as well as some value that will be stored in registers: the value to be written out to the device or the value to be read from the device. This model is called the **I/O Port Model**.
 
@@ -133,7 +133,7 @@ With interrupts, the downside is the interrupt handlers. There are the actual st
 
 That being said, interrupts can be triggered by the device as soon as the device has information for the CPU.
 
-For polling, the OS has the opportunity to choose when it will poll. The OS can choose to poll at times when cache pollution will be at its lowest. However, this strategy can introduce delay in how the event is observed or handled, since  the handling happens at some point after the event has been generated by device. In addition, too much polling may introduce CPU overhead that may not be affordable.
+For polling, the OS has the opportunity to choose when it will poll. The OS can choose to poll at times when cache pollution will be at its lowest. However, this strategy can introduce delay in how the event is observed or handled, since  the handling happens at some point after the event has been generated by the device. In addition, too much polling may introduce CPU overhead that may not be affordable.
 
 Whether interrupts or polling is the better choice depends on the device and our objectives: whether we are optimizing for throughput or latency, how complex the interrupt handling routine is, and the characteristics of the device's load, such as its input and output data rates.
 
@@ -198,11 +198,11 @@ The OS has to retain some coarse-grain control. For example, the OS can still en
 When the device needs to pass some data to one of the processes interacting with it, the device must figure out which process the data belongs to. The device must perform some protocol functionality in order to **demultiplex** different chunks of data that belong to different processes. For example, when receiving a network packet, the device has to peek inside the packet to see its destination port number, and it has to know which socket port numbers the processes are using. Normally, the kernel performs the demultiplexing, since it knows which resources are allocated to each process, but in OS bypass that responsibility, and those checks, are left to the device itself.
 
 ## Sync vs. Async Access
-When an I/O request is made, the user process typically requires some type of response from the device, even if it just an acknowledgement.
+When an I/O request is made, the user process typically requires some type of response from the device, even if it is just an acknowledgement.
 
 What happens to a user thread once an I/O request is made depends on whether the request was synchronous or asynchronous.
 
-For synchronous operations, the calling thread will block. The OS kernel will place the thread on the corresponding wait queue associated with the device, and thread will eventually become runnable again when the response to its request becomes available.
+For synchronous operations, the calling thread will block. The OS kernel will place the thread on the corresponding wait queue associated with the device, and the thread will eventually become runnable again when the response to its request becomes available.
 
 With asynchronous operations, the thread is allowed to continue as soon as it issues the request. At some later time, the user process can be allowed to check if the response is available. Alternatively, the kernel can notify the process that the operation is complete and that the results are available. With notification, the process does not have to check periodically whether the results are available, which is analogous to the interrupt versus polling interfaces discussed earlier.
 
@@ -244,11 +244,11 @@ To solve the underlying problems that these questions pose, operating systems li
 Applications continue to interact with the VFS using the same POSIX API as before, and the VFS specifies a more detailed set of filesystem-related abstractions that every single underlying filesystem must implement.
 
 ## Virtual File System Abstractions
-The **file** abstraction represent the elements on which the VFS operates.  
+The **file** abstraction represents the elements on which the VFS operates.  
 
 The OS abstracts files via **file descriptors**. A file descriptor is an integer that is created when a file is first opened. There are many operations that can be supported on files using a file descriptor to identify the file, such as `read`, `write`, locking the file, `sendfile`, and ultimately `close`.
 
-For each file the VFS maintains a persistent data structure called an **inode**. The inode maintains a list of all of data blocks corresponding to the file.  In this way, the inode is the "index node" for a file. The inode also contains other information for that file, like permissions associated with the file, the size of the file, whether the file is locked, and other metadata. Inodes are important because files do not need to be stored contiguously on disk. Blocks for a file may exist all over the storage media, making it important to maintain this index.
+For each file the VFS maintains a persistent data structure called an **inode**. The inode maintains a list of all of the data blocks corresponding to the file.  In this way, the inode is the "index node" for a file. The inode also contains other information for that file, like permissions associated with the file, the size of the file, whether the file is locked, and other metadata. Inodes are important because files do not need to be stored contiguously on disk. Blocks for a file may exist all over the storage media, making it important to maintain this index.
 
 Files are organized into directories, but from the VFS perspective a directory is itself just a file. Its contents are information about the files it holds and their inodes, which the VFS interprets so it can locate the data blocks for those files.
 
@@ -270,13 +270,13 @@ To make sense of all of this - that is, to understand which blocks hold data, wh
 ## ext2: Second Extended Filesystem
 The ext2 filesystem was the default filesystem in several versions of Linux until it was replaced by ext3 and ext4 more recently. It is not Linux specific; it is also available for other operating systems.
 
-A disk partition that is used as a ext2 Linux filesystem looks as follows.
+A disk partition that is used as an ext2 Linux filesystem looks as follows.
 
 ![](https://assets.omscs.io/notes/E63DEDAE-89A8-4A35-B994-24482EC5FE27.png)
 
 The first block is not used by Linux and is often used to boot the system.
 
-The rest of the partition is divided into block groups. The size of these block groups have no correlation to the physics of the actual disk these group abstract.
+The rest of the partition is divided into block groups. The size of these block groups has no correlation to the physics of the actual disk these groups abstract.
 
 Each block group contains several blocks.
 
@@ -318,15 +318,15 @@ The downside of this approach is that there is a limit on the file size for file
 
 ![](https://assets.omscs.io/notes/04E687DF-CB15-4C86-A420-625B1288AEF9.png)
 
-The first section of blocks contain blocks that point directly to data. The direct pointers will point to 1KB per entry.
+The first section of blocks contains blocks that point directly to data. The direct pointers will point to 1KB per entry.
 
-To extend the number a disk blocks that can be addressed via a single inode element, while also keeping the size of the inode small, we can use indirect pointers.
+To extend the number of disk blocks that can be addressed via a single inode element, while also keeping the size of the inode small, we can use indirect pointers.
 
 An indirect pointer will point to a block of pointers, where each pointer points to data. Given that a block contains 1KB of space, and a pointer is 4B large, a single indirect pointer can point to 256KB of file content.
 
 A double indirect pointer will point to a block of single indirect pointers, which will point to pointers to data. This means that a single double indirect pointer can point to `256 * 256 * 1KB` = 64MB of file content. The same idea can be applied to triple indirect addressing, and so forth.
 
-The benefits of indirect pointers is that it allows us to use relatively small inodes while being able to address really large files.
+The benefit of indirect pointers is that they allow us to use relatively small inodes while being able to address really large files.
 
 The downside of indirect pointers is that file access is slowed down. Without any indirect pointers, we have at most two disk accesses to get a block of content: one access for the inode, one access for the block. With double indirect pointers, we double the number of accesses we need to make: inode + block + two pointers.
 
@@ -347,11 +347,11 @@ For example, if a disk head is at position 15, and a request to write at block 2
 
 Another useful technique is **prefetching**. Since there is often a lot of locality in how a file is accessed, cache hits can be increased by fetching nearby blocks during a request.
 
-For example, if a read request comes in for block 17, the filesystem may also read block 18 and 19 into its cache. It prefetches these blocks because it is likely that they will also be read.
+For example, if a read request comes in for block 17, the filesystem may also read blocks 18 and 19 into its cache. It prefetches these blocks because it is likely that they will also be read.
 
 This does use more disk bandwidth to move more data from disk into main memory (three times as much in this example), but it can significantly reduce the access latency by increasing the cache hit rate.
 
-A final useful technique is **journaling**. I/O scheduling reduces random access, but it still keeps the data in memory. Blocks 17 and 25 are still in memory waiting for the I/O scheduler to interleave them in the right way. That means that if the system crashes these data blocks will be lost.
+A final useful technique is **journaling**. I/O scheduling reduces random access, but it still keeps the data in memory. Blocks 17 and 25 are still in memory waiting for the I/O scheduler to interleave them in the right way. That means that if the system crashes, these data blocks will be lost.
 
 As opposed to writing out the data in the proper disk location, which would require a lot of random disk access, in journaling we write updates to a log. The log will contain some description of the write that needs to take place, such as the block, the offset, and the content to be written. The writes described in the log are periodically applied to proper disk locations, otherwise the log would grow indefinitely and become hard to search. The ext3 and ext4 filesystems, along with many others, use journaling.
 

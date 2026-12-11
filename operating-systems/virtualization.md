@@ -24,7 +24,7 @@ The solution is **virtualization**.
 
 With virtualization, each of the operating systems that are deployed on the same physical platform has the illusion that it actually owns the underlying hardware resources, all or in part.
 
-Each operating system, plus its applications and its virtual resources is called a **virtual machine** (VM). VMs are sometimes referred to as *guests* or *domains*.
+Each operating system, plus its applications and its virtual resources, is called a **virtual machine** (VM). VMs are sometimes referred to as *guests* or *domains*.
 
 Supporting the coexistence of multiple VMs on a single physical machine requires underlying functionality in order to deal with the allocation and management of the real hardware resources. In addition, it is necessary to provide some isolation guarantees across VMs.
 
@@ -39,7 +39,7 @@ First, the VMM must provide an environment that is essentially identical to the 
 
 Second, programs that run in VMs must show at worst only minor decreases in speed. Clearly, the VMs are only given a portion of the resources available to the host machine. However, the goal of the VMM is to ensure that the VM would perform at the same speed as a native application if it were given all of the host's resources. The VMM must provide **performance** to the VMs that is as close to native performance as possible.
 
-Finally, the VMM is in complete control of the system resources. The VMM controls who access which resources and when, and it can be relied upon to provide **safety and isolation** among the VMs. This does not mean the VMM inspects every single hardware access. Instead, the VMM determines whether a particular VM is to be given direct hardware access, and once those decisions are in place, a VM cannot change those policies and potentially hurt other co-located VMs.
+Finally, the VMM is in complete control of the system resources. The VMM controls who accesses which resources and when, and it can be relied upon to provide **safety and isolation** among the VMs. This does not mean the VMM inspects every single hardware access. Instead, the VMM determines whether a particular VM is to be given direct hardware access, and once those decisions are in place, a VM cannot change those policies and potentially hurt other co-located VMs.
 
 > **Paper (Popek & Goldberg):** This definition is lifted from the 1974 paper, which names the three VMM properties more formally than the lecture's "fidelity, performance, safety and isolation". The paper calls them *equivalence* (any program runs with an effect identical to running on the bare machine, except for timing and resource-availability differences), *efficiency* (a statistically dominant subset of instructions executes directly on the real processor with no VMM intervention), and *resource control* (a program cannot access resources not allocated to it, and under certain circumstances the VMM can regain control of resources already allocated). The efficiency property is what formally excludes pure emulators and software interpreters from being VMMs, and the equivalence property is what distinguishes a VMM from an ordinary time-sharing OS and from plain virtual memory.
 
@@ -60,7 +60,7 @@ Virtualization helps us address **availability** and **reliability**. If the loa
 
 Because the OS and the applications are nicely encapsulated in a VM, it becomes easier to contain bugs or malicious code to those isolated containers without bringing down other VMs or the entire physical platform.
 
-Virtualization has also provided fertile ground for operating systems research. Research can quickly boot up and test OSes in development without having to restart hardware.
+Virtualization has also provided fertile ground for operating systems research. Researchers can quickly boot up and test OSes in development without having to restart hardware.
 
 Virtualization also provides affordable support for legacy operating systems. Applications that need to run on older OSes no longer need a physical box dedicated just to them. They can run as one VM of many, sharing the physical resource with other applications.
 
@@ -75,15 +75,15 @@ In **bare-metal** virtualization (also known as **hypervisor-based** or **type 1
 
 One issue with this model concerns devices. According to the model, the hypervisor must manage all possible devices. In other words, device manufacturers now have to provide device drivers not just for different operating systems, but also for different hypervisors.
 
-To eliminate this problem, the hypervisor model typical integrates a special virtual machine, a service VM, that runs a standardized OS with full hardware access privileges, allowing it to manipulate hardware as if it were native.
+To eliminate this problem, the hypervisor model typically integrates a special virtual machine, a service VM, that runs a standardized OS with full hardware access privileges, allowing it to manipulate hardware as if it were native.
 
 The privileged VM runs all of the device drivers and controls how the devices on the platform are used. This VM will run some other configuration and management tasks to further assist the hypervisor.
 
-This model is adapted by the **Xen** virtualization software (both the open-source Xen and the version supported by Citrix, XenServer) and by the **ESX** hypervisor from VMware.
+This model is adopted by the **Xen** virtualization software (both the open-source Xen and the version supported by Citrix, XenServer) and by the **ESX** hypervisor from VMware.
 
 Regarding Xen, the VMs that run in the virtualized environment are referred to as domains. The privileged domain is referred to as **dom0** and the guest domains are referred to as **domUs**. Xen is the hypervisor. All of the device drivers are running in dom0.
 
-Because VMware and its hypervisors were first to market, VMware maintains the largest share of virtualized server cores. VMware has been able to mandate that device manufactures develop drivers that can be used by the hypervisor. Since VMware targets servers, there are relatively few devices.  VMware also exports a number of APIs, both to support a third-party community of developers and to let users configure exactly the policies the hypervisor enforces.
+Because VMware and its hypervisors were first to market, VMware maintains the largest share of virtualized server cores. VMware has been able to mandate that device manufacturers develop drivers that can be used by the hypervisor. Since VMware targets servers, there are relatively few devices.  VMware also exports a number of APIs, both to support a third-party community of developers and to let users configure exactly the policies the hypervisor enforces.
 
 VMware used to have a control core based in Linux (similar to the dom0 in Xen), but now all of the configuration is done via remote APIs.
 
@@ -92,7 +92,7 @@ The other type of virtualization model is the **hosted** (or **type 2**) model.
 
 In this model, there is a full-fledged host OS that manages all of the hardware resources. The host OS integrates a VMM, which is responsible for providing the VMs with their virtual platform interface and for managing context switching, scheduling, and so on.
 
-As necessary, the VMM module will invoke devices drivers and other host components as needed.
+As necessary, the VMM module will invoke device drivers and other host components as needed.
 
 One benefit of this model is that it can leverage all of the services and mechanisms that are already developed for the host operating system. Much less functionality needs to be developed for the VMM module itself.
 
@@ -191,7 +191,7 @@ Paravirtualization is the second way to deal with the 17 non-trapping x86 instru
 
 In paravirtualization, the guest OS is modified so that it knows that it is running in a virtualized environment on top of a hypervisor as opposed to native physical resources.
 
-A paravirtualized guest OS does not directly try to perform operations that it knows will fail (such as the problematic instructions, for example POPF issued from ring 1), but will instead make explicit calls to the hypervisor to request the desired behavior, specifically the desired hardware manipulations. These calls are called **hypercalls** and they behave similar to system calls. The unprivileged guest OS packages all relevant information about its context and current state, specifies the desired hypercall, and issues it. The hypercall traps to the hypervisor, which, upon performing the required operation with the data supplied by the guest, passes control back to the guest, along with any data, if appropriate.
+A paravirtualized guest OS does not directly try to perform operations that it knows will fail (such as the problematic instructions, for example POPF issued from ring 1), but will instead make explicit calls to the hypervisor to request the desired behavior, specifically the desired hardware manipulations. These calls are called **hypercalls** and they behave similarly to system calls. The unprivileged guest OS packages all relevant information about its context and current state, specifies the desired hypercall, and issues it. The hypercall traps to the hypervisor, which, upon performing the required operation with the data supplied by the guest, passes control back to the guest, along with any data, if appropriate.
 
 This approach was originally adopted and popularized by the **Xen** hypervisor. Xen started as an open source research project at the University of Cambridge in the UK; it was later commercialized as XenSource, which is now owned by Citrix. The open source Xen project remains active, and the open source and Citrix versions have diverged, perhaps substantially, over time.
 
@@ -208,7 +208,7 @@ For full virtualization, a key requirement is that the guest OS continues to obs
 
 To achieve this, we need to distinguish among three types of addresses: virtual addresses, physical addresses, and machine addresses.
 
-Virtual addresses are used by the applications in the guest. Physical addresses are used by the kernel of the guest. Machine address correspond to the physical addresses on the underlying physical platform. The same virtual versus physical versus machine distinction also applies to page numbers and page frame numbers.
+Virtual addresses are used by the applications in the guest. Physical addresses are used by the kernel of the guest. Machine addresses correspond to the physical addresses on the underlying physical platform. The same virtual versus physical versus machine distinction also applies to page numbers and page frame numbers.
 
 The guest OS makes mappings of virtual addresses to the physical addresses that it thinks it owns. Underneath, the hypervisor maintains a mapping of the physical addresses to the machine addresses. "Contiguous" physical addresses can map to discontiguous machine addresses.
 
@@ -222,7 +222,7 @@ This is too expensive since this will add overhead on every memory reference.
 
 Another option is for the hypervisor to maintain a shadow page table. The hypervisor looks at the virtual addresses the guest has mapped to its physical addresses and, in the shadow page table, directly maps those guest virtual addresses to machine addresses. The hardware MMU uses the shadow page table, so the guest runs natively, with its virtual addresses translated directly to machine addresses, completely transparently to the guest OS.
 
-The hypervisor will clearly have to maintain consistency between these two pages tables. The hypervisor will have to make sure to invalidate the shadow page table on context switch.
+The hypervisor will clearly have to maintain consistency between these two page tables. The hypervisor will have to make sure to invalidate the shadow page table on context switch.
 
 It will also have to make sure to write protect the page table in order to keep track of new mappings. The write protection is necessary to ensure that whenever the guest tries to establish new address mappings, it will trap into the hypervisor. During the trap, the hypervisor can update its shadow page table.
 
@@ -233,7 +233,7 @@ Since an OS knows that it is in a virtualized environment in paravirtualization,
 
 The guest OS can explicitly register its page tables with the hypervisor, so there is no need for two page tables.
 
-The guest still doesn't have write permissions to this page table - which is now used directly by the hardware - as this would allow as guest to potentially corrupt another guest by overwriting its memory.
+The guest still doesn't have write permissions to this page table - which is now used directly by the hardware - as this would allow a guest to potentially corrupt another guest by overwriting its memory.
 
 Because of this, every write to the page table will cause a trap to the hypervisor. However, since the guest is paravirtualized, we can modify the guest to batch page table updates into a single hypercall, amortizing the cost of the VM exit across multiple updates.
 
@@ -250,7 +250,7 @@ This is the case for a specific ISA like x86.
 
 When we look at devices, there is a much greater diversity in the type of devices. Also, there is a lack of standardization when it comes to the specifics of the device interface and the semantics of that interface.
 
-To deal with this diversity, virtualization solutions adapt one of three key models to virtualize devices. These models were developed before any virtualization-friendly hardware extensions were made to the CPU architectures and chipsets; those later modifications make some aspects of device virtualization much simpler.
+To deal with this diversity, virtualization solutions adopt one of three key models to virtualize devices. These models were developed before any virtualization-friendly hardware extensions were made to the CPU architectures and chipsets; those later modifications make some aspects of device virtualization much simpler.
 
 > **Paper (Rosenblum & Garfinkel):** The paper frames I/O virtualization historically and names the trend. Thirty years ago IBM mainframes used a *channel*-based I/O architecture, where a separate channel processor let the VMM export device access directly to the VM with very low overhead. The x86 world lost this: its huge, diverse device collection makes writing a VMM I/O layer a large effort, and some devices (graphics, high-speed network) have severe performance requirements. The paper's three concrete approaches only partly line up with this note's three models: the hosted architecture routes I/O through the host OS's drivers (highest overhead, used by VMware Workstation); ESX Server runs a traditional VMM that borrows Linux drivers directly (lower overhead, the hypervisor-direct model, feasible because relatively few server I/O devices are certified for major x86 server machines); and VMware also exports *optimized paravirtualized virtual devices* that do not match any real device and need a special guest driver, which is the split-device-driver idea. Looking forward, the paper predicts channel-like devices (USB, SCSI) and hardware support, DMA address remapping and interrupt routing to the right VM, that would let device drivers in the VM talk to the device directly with no trap into the VMM, which is the passthrough model made safe, and the I/O hardware virtualization described later in this note.
 
@@ -261,7 +261,7 @@ In the **passthrough model**, the VMM-level driver is responsible for  configuri
 
 In this approach, the guest VM has exclusive access to a device. In addition, the VM can directly access the device, without interacting with the VMM. This model is also called the **VMM-bypass model**.
 
-The problem with this exclusive access is that is making sharing devices across VMs difficult. The hypervisor will need to continuously reassign who the device belongs to over time, and device access will not happen concurrently across VMs. This is often unfeasible.
+The problem with this exclusive access is that it makes sharing devices across VMs difficult. The hypervisor will need to continuously reassign who the device belongs to over time, and device access will not happen concurrently across VMs. This is often unfeasible.
 
 Because the hypervisor is completely out of the way, the guest VM and the device driver in the guest VM directly operate on and control the device. This means that there needs to be a device of the *exact same type* on the physical platform that the guest OS expects.
 
@@ -285,7 +285,7 @@ The downside of the model is that the device emulation step adds latency to devi
 This model was originally adopted by the VMware ESX hypervisor. Because of VMware's market share (vendors provide drivers for its hypervisor), the model was reasonable for VMware, and it has been sustained because of that.
 
 ## Split Device Driver Model
-In the **split device driver model**, all of the devices accesses are controlled in a way that involves a component that resides in a guest VM and a component that resides in a hypervisor layer.
+In the **split device driver model**, all of the device accesses are controlled in a way that involves a component that resides in a guest VM and a component that resides in a hypervisor layer.
 
 ![](https://assets.omscs.io/notes/BECB3588-AFBF-42F2-9A1C-22916449B1B4.png)
 
@@ -314,11 +314,11 @@ Once hardware was able to detect the presence of different VMs, the next step wa
 
 This led to support for extended page tables and tagged TLBs, both of which incorporated VM identifiers. This makes context switches by VMs (also called world switches) more efficient: the TLB entries belonging to the previous VM no longer have to be flushed or invalidated, because the MMU matches both the virtual address and the VM identifier against each TLB entry, and uses the entry only if both match.
 
-Hardware was also extended to add better support for I/O virtualization, which included modifications to the processor and chipset. Some examples of these extensions were multiqueue devices (think of a single devices having multiple logical interfaces that can be used by multiple VMs) as well as better interrupt routing so that the core on which the VM is running is actually the core that gets interrupted.
+Hardware was also extended to add better support for I/O virtualization, which included modifications to the processor and chipset. Some examples of these extensions were multiqueue devices (think of a single device having multiple logical interfaces that can be used by multiple VMs) as well as better interrupt routing so that the core on which the VM is running is actually the core that gets interrupted.
 
 Other features were added for better security, including protecting VMs from one another as well as from the hypervisor, and for better management support.
 
-Finally, a number of new instructions were added to x86 in order to implement these new features. For example, a new instruction was added to allow switching into new protection mode, and new instructions were added to manipulate state in the per-VM control structure.
+Finally, a number of new instructions were added to x86 in order to implement these new features. For example, a new instruction was added to allow switching into the new protection mode, and new instructions were added to manipulate state in the per-VM control structure.
 
 <details>
 <summary>Hardware virtualization quiz spoiler</summary>

@@ -83,7 +83,7 @@ Socket-based communication can happen between processes on different machines. I
 When the two processes are on the same machine, the OS is smart enough to skip most of the protocol stack rather than send the data out onto the network only to receive it back. This stays hidden from the programmer, though it can be detected through performance measurements.
 
 ## Shared Memory IPC
-In shared memory IPC, processes read and write into a shared memory region. The operating system is involved in establishing the shared memory channel between the processes. What this means is that the OS will map certain physical pages in memory into the virtual address spaces of both processes. The virtual addresses in each process pointing a shared physical location do not have to be the same. In addition, the shared physical memory section does not need to be contiguous.
+In shared memory IPC, processes read and write into a shared memory region. The operating system is involved in establishing the shared memory channel between the processes. What this means is that the OS will map certain physical pages in memory into the virtual address spaces of both processes. The virtual addresses in each process pointing to a shared physical location do not have to be the same. In addition, the shared physical memory section does not need to be contiguous.
 
 ![](https://assets.omscs.io/notes/321E7AFD-A603-4134-A47C-3A11F6A2CFC9.png)
 
@@ -212,7 +212,7 @@ We can rely on other means of synchronization in those cases, such as message qu
 
 With message queues, we can implement mutual exclusion via send/recv operations. For example, process A can write to the data in shared memory and then send a "ready" message into the queue. Process B can receive the msg, read the data, and send an "ok" message back.
 
-Semaphores are an OS support synchronization construct and a binary semaphore can have two states, 0 or 1. When a semaphore has a value of 0, the process will be blocked. If the semaphore has a value of 1, the process will decrement the value (to 0) and will proceed. This decrement is equivalent to acquiring a lock.
+Semaphores are an OS-supported synchronization construct and a binary semaphore can have two states, 0 or 1. When a semaphore has a value of 0, the process will be blocked. If the semaphore has a value of 1, the process will decrement the value (to 0) and will proceed. This decrement is equivalent to acquiring a lock.
 
 The SysV APIs for message queues and semaphores are similar in form to the SysV shared memory API in how constructs are created, controlled, and closed, and POSIX equivalents exist for both.
 
@@ -244,4 +244,4 @@ Second, you will need to think about how large your segments should be.
 
 If the size of the data is known up front (and is static), you can just make all your segments that size, and that works well. There are two problems with this: data sizes may not be static but dynamic, and it limits the maximum data that can be transferred between processes, because typically an operating system will have a limit on the maximum segment size.
 
-If you want to support arbitrary messages sizes that are potentially much larger than the segment size, one option is to transfer the data in rounds. The sending process sends the message in chunks, and the receiving process reads in those chunks and saves them somewhere until the entire message is received. In this case, the programmer will need to include some protocol to track the progress of the data movement through the shared memory region. The shared memory area is typically cast as a data structure holding the data buffer, a synchronization construct, and additional flags to track that progress.
+If you want to support arbitrary message sizes that are potentially much larger than the segment size, one option is to transfer the data in rounds. The sending process sends the message in chunks, and the receiving process reads in those chunks and saves them somewhere until the entire message is received. In this case, the programmer will need to include some protocol to track the progress of the data movement through the shared memory region. The shared memory area is typically cast as a data structure holding the data buffer, a synchronization construct, and additional flags to track that progress.

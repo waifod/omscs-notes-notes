@@ -32,7 +32,7 @@ If you need to support more files, you can just partition across more machines. 
 
 It's common to see a DFS that utilizes both partitioning and replication; for example, partitioning all the files, and replicating each partition. Many of the big data filesystems used by companies like Google and Facebook take this approach.
 
-Finally, files can be stored on and served from all machines. This blurs the line between servers and clients, because all the nodes in the system are **peers**. Every node is responsible for maintaining the files and providing the filesystem service. Each peer will take some portion of the load by servicing some of the requests, often those that for files local to that peer.
+Finally, files can be stored on and served from all machines. This blurs the line between servers and clients, because all the nodes in the system are **peers**. Every node is responsible for maintaining the files and providing the filesystem service. Each peer will take some portion of the load by servicing some of the requests, often those for files local to that peer.
 
 This lesson focuses primarily on the first model, clients and separate server machines, and on the caching and consistency management issues in such environments.
 
@@ -57,11 +57,11 @@ The downside of this model is that every file operation pays a network cost. Thi
 ## Remote File Service: A Compromise
 We should allow clients to benefit from using their local memory/disk and to store at least some part of the file they are accessing. This may include downloading blocks of the file they are accessing, as well as prefetching blocks that they may soon be accessing.
 
-When files can be served from a local cache, lower latencies on file operations can be achieved since no additional network cost in incurred. In addition, server scalability is increased as local service decreases server load.
+When files can be served from a local cache, lower latencies on file operations can be achieved since no additional network cost is incurred. In addition, server scalability is increased as local service decreases server load.
 
-Once we allow clients to cache portions of the file, however, it becomes necessary for the clients to start interacting with the server more frequently. On the one hand, clients need to notify the server of any modifications they make. In addition, they need to query the server at some reasonable frequency to detect if the files the are accessing from their cache have been changed by someone else.
+Once we allow clients to cache portions of the file, however, it becomes necessary for the clients to start interacting with the server more frequently. On the one hand, clients need to notify the server of any modifications they make. In addition, they need to query the server at some reasonable frequency to detect if the files they are accessing from their cache have been changed by someone else.
 
-This approach is beneficial because the server continues to have insight into what the clients are doing and retains some control over which accesses can be permitted. This makes it easier to maintain consistency. At the same time, the server can be somewhat out of the way, allowing some proportion of operations to occur on the client. The helps to reduce load.
+This approach is beneficial because the server continues to have insight into what the clients are doing and retains some control over which accesses can be permitted. This makes it easier to maintain consistency. At the same time, the server can be somewhat out of the way, allowing some proportion of operations to occur on the client. This helps to reduce load.
 
 The downside with this compromise is that the server becomes more complex. The server needs to perform additional tasks and maintain additional state to make sure it can provide consistency guarantees. This also means that the client has to understand file sharing semantics that are different from what they are used to in a normal filesystem.
 
@@ -91,15 +91,15 @@ Because of the state, the server can allow data to be cached and can guarantee c
 On failure, however, all that state needs to be recovered so that the filesystem remains consistent. This requires more complex mechanisms: the state must be checkpointed, so that it can be rebuilt to represent what the clients were doing before the failure. In addition, there are runtime overheads incurred by the server to maintain state and execute the consistency protocols. Exactly how large those overheads are depends on how caching is enabled and on the consistency requirements the DFS needs to support.
 
 ## Caching State in a DFS
-Caching state in a DFS involves allowing clients to locally maintain a portion of the state - a file block, for example - and also allows them to perform operations on this cached state: `open`/`read`/`write`,etc.
+Caching state in a DFS involves allowing clients to locally maintain a portion of the state - a file block, for example - and also allows them to perform operations on this cached state: `open`/`read`/`write`, etc.
 
 Keeping the cached portions of the file consistent with the server's representation of the file requires cache coherence mechanisms.
 
-For example, two clients may cache the same portion of file. If one client modifies their local portion, and sends the update to the file server, how does the other client become aware of those changes?
+For example, two clients may cache the same portion of a file. If one client modifies their local portion, and sends the update to the file server, how does the other client become aware of those changes?
 
 The problem is similar to cache coherence in shared memory multiprocessors, where write-update or write-invalidate mechanisms are triggered whenever a memory location is written. Doing the same in a DFS, propagating every write to every client that caches the file, may not be realistic given the much higher communication costs and latencies of distributed systems, and it may not even be necessary given the ways files are actually shared.
 
-For client/server systems, these coherence mechanisms may be trigged in different ways. For example, the mechanism may be triggered on demand any time a client tries to access a file, or it may be triggered periodically, or it may triggered when a client tries to open a file. In addition, the coherence mechanisms may be driven by the client or the server.
+For client/server systems, these coherence mechanisms may be triggered in different ways. For example, the mechanism may be triggered on demand any time a client tries to access a file, or it may be triggered periodically, or it may be triggered when a client tries to open a file. In addition, the coherence mechanisms may be driven by the client or the server.
 
 In a client-driven mechanism, the client asks whether the file has been updated; in a server-driven mechanism, the server notifies the clients that have cached the file that their cached state has changed. The exact details of how and when the coherence mechanisms run depend on the file sharing semantics the DFS needs to support.
 
@@ -126,7 +126,7 @@ In order to maintain acceptable performance, a DFS will typically sacrifice some
 ### Session Semantics
 In **session semantics**, the client writes back whatever data was modified on `close`. Whenever a client needs to `open` a file, the cache is skipped, and the client checks to see if a more recent version is present on the file server. The period between the file `open` and the file `close` is one session.
 
-With session semantics, it is very possible for a client to be reading a stale version of a file. However, we know that when we close a file or open a file that we are consistent with the rest of the filesystem at that moment.
+With session semantics, it is very possible for a client to be reading a stale version of a file. However, we know that when we close a file or open a file we are consistent with the rest of the filesystem at that moment.
 
 Session semantics are easy to reason about, but they are not great for situations where clients want to concurrently share a file. For example, for two clients to be able to write to a file and see each other's updates, they will constantly need to `close` and re-`open` the file. Also, files that stay open for longer periods of time may become severely inconsistent.
 
@@ -189,7 +189,7 @@ Consider server machines that can hold 100 files each. Using three such machines
 | Total files | 100 | 300 |
 | Files lost if one machine fails | 0% | 33% |
 
-With replication every machine holds all the files, so three machines still hold only 100 files; with partitioning each machine holds 100 different files. When one machine fails, the replicated system still has two machines with all the files, while the partitioned system loses every file stored on the failed machine. Partitioning provides greater scalability, replication provides greater fault tolerance, which is why a mixed approach provides greater flexibility in achieving both size and resiliency.
+With replication every machine holds all the files, so three machines still hold only 100 files; with partitioning each machine holds 100 different files. When one machine fails, the replicated system still has two machines with all the files, while the partitioned system loses every file stored on the failed machine. Partitioning provides greater scalability and replication provides greater fault tolerance, which is why a mixed approach provides greater flexibility in achieving both size and resiliency.
 
 ## Networking File System (NFS) Design
 In a **Network File System** (NFS), clients access files across the network, hence the name. NFS is a contribution of the systems researchers at Sun; in fact, one of the reasons protocols like RPC were developed was to help with the use of NFS.
@@ -198,7 +198,7 @@ In a **Network File System** (NFS), clients access files across the network, hen
 
 Clients request and access files via the VFS, using the same types of file descriptors and operations that they use to access files in their local storage. The VFS layer determines if the file belongs to the local filesystem or whether the request needs to be pushed to the NFS client so that it can be passed to the remote filesystem.
 
-The NFS client interacts with the NFS server via RPC. The NFS server receives the request, forms it into a proper filesystem operation that is delivered to the local VFS. From there, the request is passed to the local filesystem interface. On the server machine, requests coming from the NFS server look identical to filesystem requests coming from any other application running on the server machine.
+The NFS client interacts with the NFS server via RPC. The NFS server receives the request and forms it into a proper filesystem operation that is delivered to the local VFS. From there, the request is passed to the local filesystem interface. On the server machine, requests coming from the NFS server look identical to filesystem requests coming from any other application running on the server machine.
 
 When an `open` request comes to an NFS server, it will create a file handle. This file handle is a byte sequence that encodes information about the server machine as well as information about the file. This handle will be returned back to the client machine and maintained by the NFS client, which passes it internally with every request the client makes to access the file. If the file is deleted or the server machine dies, this handle becomes stale, and using it results in an error.
 
@@ -216,7 +216,7 @@ Answer: only "the file on the remote server has been removed."
 ## NFS Versions
 NFSv3 is stateless, whereas NFSv4 is stateful. Since NFSv4 is stateful, it can support operations like file caching and file locking. Even though NFSv3 is stateless, the implementation typically includes modules that provide certain stateful functionality.
 
-For files that are not accessed concurrently, NFS behaves with session semantics. On `close`, all of the changes made to a file are flushed to the server, and on `open` a check is performed and, if necessary the cached portions of the files are updated.
+For files that are not accessed concurrently, NFS behaves with session semantics. On `close`, all of the changes made to a file are flushed to the server, and on `open` a check is performed and, if necessary, the cached portions of the files are updated.
 
 As an additional optimization, NFS also supports periodic updates, which check whether there have been any changes to the file the client is working with. Using these updates will break the session semantics when there are multiple clients that are concurrently updating a file.
 
@@ -224,9 +224,9 @@ The periods are configurable (periodic updates can even be disabled). By default
 
 NFSv4 incorporates a delegation mechanism where the server delegates to the client all rights to manage a file for a given period of time. This avoids the periodic update checks mentioned above.
 
-With server-side state, NFS can support locking. NFS uses a lease-based mechanism to support locking. When a client acquires a lock, the server assigns a certain time period to the client during which the lock is valid. It is then the clients responsibility to either release the lock within the specified time frame or explicitly extend the lock. This handles client failure: if the client fails, the server sees that its lease has expired and can assign the lock to another client. When the client comes back, or network connectivity is re-established, the client knows its lease expired and it no longer holds a valid lock, so it has to redo whatever changes it was trying to make.
+With server-side state, NFS can support locking. NFS uses a lease-based mechanism to support locking. When a client acquires a lock, the server assigns a certain time period to the client during which the lock is valid. It is then the client's responsibility to either release the lock within the specified time frame or explicitly extend the lock. This handles client failure: if the client fails, the server sees that its lease has expired and can assign the lock to another client. When the client comes back, or network connectivity is re-established, the client knows its lease expired and it no longer holds a valid lock, so it has to redo whatever changes it was trying to make.
 
-NFSv4 also supports a reader/writer lock called "share reservation". It also support mechanisms for upgrading from being a reader to a writer, and vice versa.
+NFSv4 also supports a reader/writer lock called "share reservation". It also supports mechanisms for upgrading from being a reader to a writer, and vice versa.
 
 ### NFS Cache Consistency Quiz
 Which of the following file sharing semantics are supported by NFS in its cache consistency mechanisms: UNIX, session, periodic, immutable, or neither?
@@ -248,7 +248,7 @@ Unlike NFS, Sprite was a research DFS rather than a production one, but it was a
 > **Paper (Nelson et al.):** The lecture uses Sprite as a case study in cache consistency, which is one of the paper's two contributions. The other, which the lecture does not cover, is that Sprite's caches vary in size dynamically: the file system and the virtual memory system each manage a pool of physical pages and negotiate over memory by comparing the ages of their oldest pages, so the file cache can grow to occupy most of a client's memory when virtual memory does not need it (Sections 1 and 6). The paper's headline results are about caching's performance payoff, not consistency: client caches let diskless workstations run within 0-12% of workstations with local disks, cut server load by a factor of two or more, and cut network traffic by about a factor of four.
 
 ## Sprite DFS Access Pattern Analysis
-In the paper on caching in the sprite system, the authors performed a study to see how files are accessed in the production filesystem used by their department.
+In the paper on caching in the Sprite system, the authors performed a study to see how files are accessed in the production filesystem used by their department.
 
 > **Paper (Nelson et al.):** The access-pattern numbers the lecture attributes to a study of the authors' own filesystem come from the "BSD study" (Section 3), a separate trace-driven analysis of three time-shared VAX-11/780s running 4.2 BSD UNIX [Ousterhout et al., SOSP 1985]. Sprite's designers reused that trace rather than tracing Sprite itself: the paper uses the trace in a simulation (Tables 1 and 2) that feeds each timesharing user into a simulated client to estimate cache-consistency overhead, and again in Section 7 to estimate per-user I/O rates for sizing a Sprite server. A measurement study of Sprite's own production access patterns came later, in Baker et al., "Measurements of a Distributed File System" (SOSP 1991).
 
@@ -258,7 +258,7 @@ They found that 33% of all file accesses are writes. Caching can be an important
 
 Session semantics may have been a good strategy, but the authors also noticed that 75% of files were open less than 0.5 seconds and 90% of files were open less than 10 seconds. This means that the overheads associated with session semantics were still too high.
 
-They also observed that 20-30% of new data was deleted within 30 seconds, with 50% of new data being deleted within 5 minutes. The also observed that file sharing in their system is rare. As a result, the authors decided that write-back on close was not really necessary.
+They also observed that 20-30% of new data was deleted within 30 seconds, with 50% of new data being deleted within 5 minutes. They also observed that file sharing in their system is rare. As a result, the authors decided that write-back on close was not really necessary.
 
 > **Paper (Nelson et al.):** The paper rejects write-on-close with the same open-duration numbers (Section 4.3) but frames file sharing differently. "Rare" sharing is the paper's expectation about Sprite's own write-sharing, used to justify optimizing the consistency algorithm for the no-sharing case (Section 5); the paper does not list sharing frequency among the BSD study's access statistics in Section 4.3. The paper's own write-sharing evidence is the trace-driven simulation in Section 5.3 (Table 1, run on the BSD trace): of all write traffic, 4041 blocks were written through for concurrent write-sharing and 6887 flushed for sequential write-sharing, and consistency accounted for about one-fourth of server traffic.
 
@@ -271,7 +271,7 @@ Every 30 seconds, a client will write back all of the blocks that have not been 
 
 The intuition behind this is that blocks that have been more recently modified will continue to be modified. It doesn't make sense to force write-backs on blocks that are likely to be worked on more. This strategy avoids sending the same blocks to the server over and over.
 
-Note that this 30 second threshold is directly related to authors' observation that 20-30% of new data was deleted within 30 seconds.
+Note that this 30 second threshold is directly related to the authors' observation that 20-30% of new data was deleted within 30 seconds.
 
 > **Paper (Nelson et al.):** The paper does not derive the 30-second interval from the 30-second deletion figure. It adopts "a delayed-write policy similar to the one used in UNIX: every 30 seconds, all dirty blocks that haven't been modified in the last 30 seconds are written back" (Section 4.3), which is the UNIX convention (the 30-second sync interval) rather than a value the paper derives from the trace. A block written on a client reaches the server's cache in 30-60 seconds and the disk 30-60 seconds after that. The deletion statistics motivate delayed writes in general: the paper notes that because 20-30% of new data dies within 30 seconds and 50% within 5 minutes, "a policy that delays writes several minutes can substantially reduce the traffic", and it says it plans to experiment with longer intervals. So the trace argues for a longer delay than 30 seconds, not for 30 specifically.
 
@@ -294,7 +294,7 @@ All `open` operations will go through the server.
 
 All of the clients will be allowed to cache blocks. The writer will also have to keep timestamps on each modified block in order to enforce the 30 second write-back policy.
 
-When the writer `close`s the file, the contents will be stored in the writers' cache. Of course, the next `open` will still have to go through the server. This means that the server and the client need to keep some sort of version number in order to stay in sync.
+When the writer `close`s the file, the contents will be stored in the writer's cache. Of course, the next `open` will still have to go through the server. This means that the server and the client need to keep some sort of version number in order to stay in sync.
 
 On a per file basis, the client keeps track of:
 
