@@ -80,6 +80,7 @@ Let tasks arrive (for simplicity) at time 0. For each task record its **start** 
 - **Throughput** = number of tasks / total time to finish all tasks.
 - **Average completion time** = mean of (finish_i - arrival_i) over all tasks.
 - **Average wait time** = mean of (start_i - arrival_i) over all tasks.
+- **CPU utilization** = useful CPU time / total time, where total time is the useful time plus the context-switch overhead.
 
 Two rules that are easy to forget:
 
@@ -136,6 +137,58 @@ This is the quantitative basis for "CPU-bound tasks want long timeslices." (Lect
 
 Two tasks, 10s of work each, context switch = 0.1s; each issues an I/O request every 1s of compute and the I/O takes 0.5s. If both are I/O-bound, each yields after 1s regardless of the timeslice, so a 1s and a 5s timeslice produce identical timelines and metrics. Make T1 CPU-bound and T2 I/O-bound and the picture changes: with a 5s timeslice T1 holds the CPU, T2 cannot issue its request until T1's quantum expires, its 0.5s I/O latency is no longer overlapped with T1's compute, total execution time grows, throughput falls, and T2's wait time rises. With a 1s timeslice the two interleave, T2's I/O overlaps T1's compute, and device utilization stays high. This is the mixed case that argues for short timeslices for I/O-bound work.
 
+#### Worked example 4: CPU and I/O utilization in round robin
+
+Single CPU; 10 I/O-bound tasks that each issue an I/O after every 1 ms of CPU, with each I/O taking 10 ms; 1 CPU-bound task; context switch 0.1 ms; the I/O device can serve any number of requests at once; all tasks are long-running; round robin.
+
+One steady-state round: each I/O-bound task runs 1 ms and blocks on its I/O, then the CPU-bound task runs one full timeslice. Every run is followed by a 0.1 ms context switch, so a round has 11 switches.
+
+```
+CPU utilization = useful CPU time / (useful CPU time + context-switch time)
+
+timeslice  1 ms:  (10 x 1 + 1)  / (11 x 1.1)         = 11 / 12.1 = 0.909  ~ 91%
+timeslice 10 ms:  (10 x 1 + 10) / (10 x 1.1 + 10.1)  = 20 / 21.1 = 0.948  ~ 95%
+timeslice 20 ms:  (10 x 1 + 20) / (10 x 1.1 + 20.1)  = 30 / 31.1 = 0.965  ~ 96%
+```
+
+The rounds repeat unchanged because every I/O finishes before its task's next turn. With a 20 ms timeslice, task Tk (k = 1..10) issues its I/O at k + 0.1(k - 1) ms into the round, so T10 issues at 10.9 ms and its I/O is done at 20.9 ms, while the CPU-bound task runs until 31.0 ms.
+
+**I/O utilization** (fraction of time with at least one I/O outstanding) for the 20 ms timeslice: the first I/O starts at 1.0 ms and the last one ends at 20.9 ms, so the device is busy for 20.9 - 1.0 = 19.9 ms of each 31.1 ms round.
+
+```
+I/O utilization = 19.9 / 31.1 = 0.640  ~ 64%
+```
+
+Check: the device is idle from 20.9 ms until the next round's first I/O at 31.1 + 1.0 = 32.1 ms, which is 11.2 ms, and 19.9 + 11.2 = 31.1.
+
+I/O utilization for the other timeslices, by the same method: with 1 ms the next round's first I/O (13.1 ms) starts before the last one ends (20.9 ms), so the device is never idle, about 100%; with 10 ms it is idle from 20.9 to 22.1 ms, 19.9 / 21.1 = 0.943, about 94%; with 20 ms, 64%. The longer timeslice gives the better CPU utilization; the shorter one keeps the I/O device busier. With a 20 ms slice the device is idle for about half of the CPU-bound slice (20.9 to 31.0 ms). (Lecture framing: the quiz says the I/O device "cannot do anything" while the CPU-bound task runs its full 10 ms; under this example's model the I/Os already in flight keep the device busy until 20.9 ms, 0.1 ms before that slice ends.)
+
+#### Worked example 5: round robin with I/O and context-switch cost
+
+Three tasks arrive at t = 0 in the order T1, T2, T3. T1 needs 3 ms of CPU and issues one I/O after its first 1 ms; T2 and T3 are CPU-bound and need 4 ms each. I/O takes 5 ms; a context switch costs 0.5 ms (none before the first task); round robin with a 2 ms timeslice; a task returning from I/O joins the tail of the queue.
+
+| Interval (ms) | CPU |
+|---|---|
+| 0 to 1 | T1 (issues its I/O, which completes at 1 + 5 = 6) |
+| 1 to 1.5 | switch |
+| 1.5 to 3.5 | T2 (2 ms left) |
+| 3.5 to 4 | switch |
+| 4 to 6 | T3 (2 ms left) |
+| 6 to 6.5 | switch |
+| 6.5 to 8.5 | T2, finishes |
+| 8.5 to 9 | switch |
+| 9 to 11 | T1 (2 ms left), finishes |
+| 11 to 11.5 | switch |
+| 11.5 to 13.5 | T3, finishes |
+
+At t = 6 the queue holds T2 (waiting since 3.5), then T1 (back from I/O at 6) and T3 (preempted at 6); the T1/T3 tie is taken as T1 first. Breaking it the other way swaps which of T1 and T3 finishes at 11 and which at 13.5, and changes none of the metrics. T1's I/O (1 to 6 ms) overlaps the compute of T2 and T3, so the CPU is never idle.
+
+- Total time = 3 + 4 + 4 = 11 ms of useful work + 5 switches x 0.5 ms = 13.5 ms.
+- Throughput = 3 / 13.5 ms = 0.22 tasks/ms (about 222 tasks/s).
+- Average completion = (8.5 + 11 + 13.5) / 3 = 33 / 3 = 11.00 ms.
+- Average wait = (0 + 1.5 + 4) / 3 = 5.5 / 3 = 1.83 ms (T1 starts at 0, T2 at 1.5, T3 at 4).
+- CPU utilization = 11 / 13.5 = 0.815, about 81.5%.
+
 ### Do you understand the motivation behind the multi-level feedback queue, why different queues have different timeslices, how do threads move between these queues... Can you contrast this with the O(1) scheduler? Do you understand what were the problems with the O(1) scheduler which led to the CFS?
 
 #### Motivation for the multi-level feedback queue (MLFQ)
@@ -176,6 +229,15 @@ The runqueue is two arrays of pointers, **active** and **expired**:
 
 Giving the lowest-priority tasks the smallest timeslices here is deliberate: since they only run after all higher-priority tasks, a small quantum ensures they do not block the important tasks for long once they do get the CPU.
 
+#### Worked example: O(1) priorities 110 and 135
+
+T1 has priority 110 and T2 has priority 135. Both are in the timesharing range 100 to 139, where a lower number means a higher priority.
+
+- **Serviced first**: T1, because 110 < 135.
+- **Longer quantum**: T1. O(1) gives the largest timeslices to high-priority (interactive) tasks and the smallest to low-priority (CPU-bound) tasks.
+- **T2 uses its whole quantum without blocking**: it slept little, so it is treated as CPU-bound and penalized by +5. The numeric value **increases** (from 135 it can only reach 139, the bottom of the range), so T2's priority gets worse.
+- **T2 blocks for I/O before its quantum expires**: it slept, so it is treated as interactive and boosted by -5. The numeric value **decreases** (135 to 130), so T2's priority gets better.
+
 #### Why O(1) gave way to CFS
 
 The structural flaw: once a task lands in the expired array it cannot run again until **every** task in the active array has exhausted its timeslice. For an interactive, latency-sensitive application (the canonical example is a voice call such as Skype), this introduces unacceptable **jitter**. More broadly, the O(1) scheduler made no real **fairness** guarantee: it did not ensure a task received CPU time in proportion to its priority over a given interval. These problems motivated the **Completely Fair Scheduler** (CFS), the default for non-real-time tasks since Linux 2.6.23.
@@ -203,6 +265,15 @@ The key insight is that the best mix co-schedules threads with **complementary**
 Utilization is usually read through **instructions per cycle (IPC)**. Under the lecture's model each thread can issue one instruction per cycle, so per core the maximum IPC is 1; a compute-bound thread approaches IPC = 1, and a memory-bound thread, stalled on memory, has an IPC well below 1. In the four-core experiment the aggregate IPC maxes out at 4.
 
 Fedorova proposes using **cycles per instruction (CPI)**, the reciprocal of IPC, as the scheduling signal. A compute-bound thread completes an instruction almost every cycle, so its CPI is about 1; a memory-bound thread stalls for many cycles per instruction, so its CPI is high. (Lecture framing: the lecture says Fedorova "speculates" that CPI is useful and frames high CPI as "takes many cycles, therefore memory-bound"; Paper, Fedorova et al.: more assertive, saying mean CPI "gives us a useful window into the dynamic instruction mix" and "nicely captures average instruction delay," and reasons through single-threaded CPI, the CPI a thread would show on a dedicated core, where a high value means low pipeline resource demand.)
+
+#### Worked example: highest IPC and CPI on a shared-bus quad-core
+
+Quad-core machine, one memory module on a shared bus; a CPU instruction takes 1 cycle and a memory instruction takes 4 cycles.
+
+- **Highest IPC = 4**: all four cores run pure compute instructions, each completing one instruction per cycle: 4 x 1 = 4.
+- **Highest CPI = 16**: all four cores issue memory instructions. The shared bus and the single memory module serve one reference at a time, so the four 4-cycle references are serialized and a core can wait 4 x 4 = 16 cycles to complete one instruction. Without contention a memory-bound core would see a CPI of 4; the extra factor of 4 comes from the bus. (The lecture does not compute this value; this answer combines the 4-cycle memory access with the synchronization lecture's point that a shared bus carries one memory reference at a time.)
+
+CPI does not add across cores. In that worst case the machine as a whole completes 4 instructions every 16 cycles (aggregate IPC 0.25); the 16 is the per-core figure.
 
 #### The CPI experiment and its conclusion
 
@@ -305,9 +376,30 @@ With X = 32 and 4KB pages (Y = 12):
 - Each entry holds a PFN plus flag bits and is **4 bytes** on a 32-bit architecture.
 - Page table size = 2^20 x 4 bytes = **4MB**, per process.
 
+With 2MB large pages (Y = 21) on the same 32-bit single-level table:
+
+```
+4KB pages:  2^32 / 2^12 = 2^20 = 1,048,576 entries   (x 4 bytes = 4MB)
+2MB pages:  2^32 / 2^21 = 2^11 = 2,048 entries       (x 4 bytes = 8KB)
+```
+
+The large-page table is 2^20 / 2^11 = 2^9 = 512 times smaller, the lecture's factor of 512.
+
 #### The 64-bit blow-up
 
 With X = 64, 4KB pages, and 8-byte entries, a flat table would need 2^3 x 2^64 / 2^12 = 2^55 bytes, on the order of **32PB per process**. This is why flat tables are abandoned for hierarchical ones. Two points to keep in mind: a page table is a **per-process** structure, and a real process uses only a small fraction of its theoretical address space, yet a flat table reserves an entry for **every** VPN whether used or not, which is precisely the waste hierarchical tables eliminate.
+
+#### Small-machine example: 12-bit addresses
+
+For an X-bit address split into a VPN of p bits and an offset of d bits, X = p + d, the page size is 2^d, and a single-level table has 2^p = 2^(X-d) entries. On a 12-bit architecture:
+
+```
+32-byte pages:   d = 5, p = 12 - 5 = 7  ->  2^7 = 128 entries
+128-byte pages:  d = 7, p = 12 - 7 = 5  ->  2^5 = 32 entries
+512-byte pages:  d = 9, p = 12 - 9 = 3  ->  2^3 = 8 entries
+```
+
+Larger pages mean fewer virtual pages and a smaller page table.
 
 ### Do you understand the benefits of hierarchical page tables? For a given address format, can you workout the sizes of the page table structures in different layers?
 
@@ -354,7 +446,7 @@ Once those mappings exist, reads and writes that land in the shared range are vi
 
 #### Do processes use the same virtual addresses?
 
-No, and in general they cannot be forced to. The virtual addresses each process uses to reach the shared region are independent and are typically different. With `shmat` the programmer may request a specific virtual address, but passing `NULL` lets the OS pick whatever addresses are convenient in that process. What matters is the mapping, not the address value: the OS arranges that some subset of each process's virtual addresses resolves, through that process's own page tables, to the same physical frames. The physical backing is shared; the virtual addresses pointing at it are per-process.
+No, not by default. The virtual addresses each process uses to reach the shared region are independent and are typically different. With `shmat` the programmer may request a specific virtual address, but passing `NULL` lets the OS pick whatever addresses are convenient in that process. What matters is the mapping, not the address value: the OS arranges that some subset of each process's virtual addresses resolves, through that process's own page tables, to the same physical frames. The physical backing is shared; the virtual addresses pointing at it are per-process.
 
 A direct consequence for programmers: you cannot store a raw pointer (an absolute virtual address) inside the shared region and expect another process to dereference it correctly, because that address is only meaningful in the writer's address space. Shared data structures must use offsets relative to the start of the region, not absolute pointers.
 
@@ -372,7 +464,7 @@ So the honest statement is: shared memory removes the *mandatory* kernel-mediate
 |---|---|---|
 | What the CPU spends cycles on | Copying data into and out of the kernel channel on every send/receive | Mapping physical pages into address spaces (setup); possibly copying into the region |
 | User/kernel crossings | Every `send` and `recv` is a system call | Only during setup/teardown |
-| Cost of one request-response | 4 user/kernel crossings and 4 data copies | Mapping is a one-time cost, then zero per operation |
+| Cost of one request-response | 4 user/kernel crossings and 4 data copies | Mapping is a one-time cost; after that, no system calls or kernel copies per operation (application copies into or out of the region may remain) |
 | Cost structure | Per-operation, recurring, scales with data size | Large but fixed, amortized over the channel's lifetime |
 
 Message passing pays a recurring per-message tax: data is copied from the sender into the kernel-managed channel, then from the channel into the receiver, with a user/kernel context switch each way. A full request-response cycle therefore costs four crossings and four copies. Shared memory pays a large but one-time mapping cost. That setup cost can be amortized across many operations, and for a large enough transfer it pays off even on a single request-response, because the time to copy a large payload through the kernel exceeds the fixed cost of establishing the mapping.
@@ -459,6 +551,31 @@ The first arriving thread calls `test_and_set` on a lock whose value is 0; the i
 - `read_and_increment` (fetch-and-increment): atomically read the current value and increment it; the queueing lock relies on this to hand out tickets.
 - `compare_and_swap`: atomically compare the location against an expected value and, only if equal, write a new value.
 
+Their semantics written as C, where the hardware runs each function body as one indivisible operation:
+
+```c
+int test_and_set(int *value) {          // returns the old value, leaves *value = 1
+    int old = *value;
+    *value = 1;
+    return old;
+}
+
+int read_and_increment(int *value) {    // fetch-and-increment
+    int old = *value;
+    *value += 1;
+    return old;
+}
+
+int compare_and_swap(int *addr, int expected, int newval) {
+    int old = *addr;
+    if (old == expected)
+        *addr = newval;
+    return old;                         // the swap happened iff old == expected
+}
+```
+
+The lecture specifies `test_and_set`'s behavior directly and `read_and_increment`'s through the queueing lock (it returns the old `queuelast` as the ticket); the `compare_and_swap` body is the usual definition, and some platforms' `compare_and_swap` returns a success flag rather than the old value.
+
 Which atomics a platform offers, and how efficiently each runs, varies by hardware. Software built on a specific atomic therefore has to be ported to use an atomic the target supports, and ideally the most efficient one available there.
 
 ### Why are spinlocks useful? Would you use a spinlock in every place where you're currently using a mutex?
@@ -480,6 +597,11 @@ No. The defining behavioral difference is what a waiter does when the lock is he
 | Good when | Critical section is short; expected wait is less than the cost of blocking and resuming; or there is no other work for the CPU to do | Wait is long; the CPU could do useful work meanwhile |
 
 A spinning thread does no useful work and prevents another runnable thread from using that core. If the critical section is long, the waiter wastes a large number of cycles that a blocking mutex would have handed to a thread that could make progress. So a spinlock is a good choice only when the expected wait is short enough that spinning costs less than the two context switches a block-and-resume would incur (or when the core has nothing else to run). A mutex, by yielding the CPU on contention, is the better choice when waits can be long. Replacing every mutex with a spinlock would waste CPU on exactly the long-held locks where blocking pays off.
+
+#### Spin or block on a locked mutex?
+
+- **Multiprocessor**: it depends. Spin if the mutex owner is currently running on another CPU and the critical section is short, so the expected wait is less than the cost of blocking and waking up (about two context switches). Block if the owner is not running (it cannot release the lock until it is rescheduled) or the critical section is long. A mutex that chooses between the two is an **adaptive mutex**; it records the current owner and some information about the critical-section length to make the choice. Blocking also pollutes the cache. (Lecture framing: the mutex also uses critical-section length; Paper, Eykholt et al.: Solaris's adaptive mutex spins only while the owner is running on a processor and does not use critical-section length; on a uniprocessor it always sleeps.)
+- **Uniprocessor**: block. The owner cannot run while the waiter spins, so the lock cannot be released until the spinner is preempted, and spinning only burns the rest of its timeslice. Adaptive mutexes, and the table's "no other work for the CPU" case, only make sense on a multiprocessor, where the owner runs on another core.
 
 ### Do you understand why is it useful to have more powerful synchronization constructs, like reader-writer locks or monitors? What about them makes them more powerful than using spinlocks, or mutexes and condition variables?
 
@@ -633,6 +755,25 @@ Costs: it needs `read_and_increment`, which is less commonly available than `tes
 | Delay (after free / after each ref) | Okay | Worse (artificial wait) | Much improved | Spreads out atomics to kill the stampede; trades delay for contention; "after each ref" also works on NCC |
 | Queueing (array lock) | Worst (needs read_and_increment) | Good (direct successor signal) | Best; most scalable | Per-thread private spin location kills the invalidation cascade and stampede; needs cache coherence, separate cache lines, O(n) space |
 
+#### Worked comparison: exponential-backoff delay vs. test-and-test-and-set (write-invalidate)
+
+The delay lock below is test-and-test-and-set with a dynamic (exponential backoff) `delay()` in the loop body:
+
+```c
+spinlock_lock(lock) {
+    while (lock == busy || test_and_set(lock) == busy)
+        delay();   // backoff grows with the number of failed attempts
+}
+```
+
+| Metric | Delay lock vs. test-and-test-and-set | Why |
+|---|---|---|
+| Latency | Same | If the lock is free on arrival, the loop exits after the same cached read and one `test_and_set`; `delay()` never runs. |
+| Delay | Worse | A waiter may be inside `delay()` when the lock is released, so it acquires the freed lock later. Backoff grows with failed attempts, so the penalty grows under contention. |
+| Contention | Better | Under write-invalidate every release and every `test_and_set` invalidates all cached copies, and test-and-test-and-set spinners all miss and re-read (on the order of `N^2` references per release). Delaying waiters do not re-read or issue atomics while they wait, so fewer invalidations turn into memory traffic. |
+
+Because `delay()` here runs on every failed iteration, including while the lock is still busy, this is the delay-after-each-reference placement, the one that hurts delay the most.
+
 #### Empirical results (Sequent Symmetry, 20 processors, cache coherent with write-invalidate)
 
 - Under **high load**: the queueing lock performs best and is the most scalable: as more processors and load are added it performs best. Test-and-test-and-set performs worst, because write-invalidate forces on the order of `N^2` memory references to maintain coherence per release (on the order of `N` spinners each read-miss and then atomic, and each atomic re-invalidates all `N` copies). Among delay locks, static beats dynamic slightly (dynamic has randomness and more collisions), and delaying after each reference is slightly better than after each release.
@@ -691,6 +832,14 @@ A third option is **OS bypass**: the OS maps a device's registers directly into 
 
 - PIO: 1 access to the command register, then ceil(1500 / 8) = 188 writes to the data register, for **189 CPU accesses**.
 - DMA: 1 access to the command register, then **1 DMA configuration operation** that tells the controller the buffer address and size.
+
+**PIO send steps (NIC):** (1) write a transmit command to the device's command register; (2) copy the packet into the device's data registers; (3) repeat step 2 until the whole packet has been sent. For N transfers of S bytes each through r-byte data registers:
+
+```
+CPU accesses = N * (1 + ceil(S / r))
+
+worked example above: N = 1, S = 1500, r = 8  ->  189
+```
 
 DMA is not free: configuring the controller takes many more cycles than a single memory access. There is a crossover point. For a device that moves little data per operation (a keyboard sending one keystroke), PIO wins because one or two stores are cheaper than configuring the controller. For a NIC it depends on transfer size: if a packet is small enough to need fewer stores than the DMA configuration cost, PIO wins; past that size, DMA wins. The pinning requirement follows from the DMA controller having access only to physical memory, so the buffer cannot be swapped out mid-transfer.
 
@@ -751,6 +900,25 @@ max file size = (12 + 2048 + 2048^2 + 2048^3) * 8 KB  ~= 64 TB
 
 An eightfold increase in block size raises the ceiling far more than eightfold, because the gain compounds through the indirect levels.
 
+**General formula.** For an inode with N direct pointers plus one single, one double, and one triple indirect pointer:
+
+```
+PPB (pointers per block) = block size / pointer size
+addressable blocks       = N + PPB + PPB^2 + PPB^3
+max file size            = addressable blocks * block size
+```
+
+The triple-indirect term dominates (2^33 * 2^13 = 2^46 bytes for 8 KB blocks).
+
+**4 KB blocks** (same layout: 12 direct pointers, 4-byte pointers): PPB = 4096 / 4 = 1024.
+
+```
+max file size = (12 + 1024 + 1024^2 + 1024^3) * 4 KB
+              = 48 KB + 4 MB + 4 GB + 4 TB  ~= 4 TB
+```
+
+The exact figure is 1,074,791,436 blocks * 4096 bytes = 4,402,345,721,856 bytes; the triple-indirect term is 1024^3 * 4 KB = 2^30 * 2^12 bytes = 2^42 bytes = 4 TB. Across block sizes: 1 KB gives about 16 GB, 4 KB about 4 TB, 8 KB about 64 TB.
+
 **The tradeoff.** Indirect pointers keep the inode small while addressing large files, but they cost extra disk accesses. With no indirection, reading a block is at most two accesses (inode, then block). A double-indirect block costs four (inode, two levels of pointer blocks, then the data block). The total filesystem size, in turn, is bounded by how many blocks and inodes the superblock and bitmaps can address across all block groups.
 
 ### For the virtual file system stack, we mention several optimizations that can reduce the overheads associated with accessing the physical device. Do you understand how each of these optimizations changes how or how much we need to access the device?
@@ -799,11 +967,15 @@ Benefits that follow: **consolidation** (fewer machines, less space, lower power
 | Examples | Xen (privileged **dom0** runs the drivers, guest **domUs** run on top), VMware ESX | KVM (built into Linux) plus the QEMU emulator for critical instructions and I/O |
 | Tradeoff | Device non-uniformity is the main difficulty; closest to the hardware | Leverages the host, can run native apps alongside guests; pays host-crossing overhead on I/O |
 
+More products from the lecture quiz: VMware ESX, Citrix XenServer, and Microsoft Hyper-V are bare-metal (hypervisor-based); KVM, VMware Fusion, VirtualBox, and VMware Player are hosted. In KVM the host OS switches into a module that takes a hypervisor-like role, with the rest of the OS in a supporting role, like a privileged partition.
+
 (Lecture framing: the hosted example is KVM/QEMU; Paper, Rosenblum & Garfinkel: uses VMware Workstation as the canonical hosted architecture (the term comes from the paper's reference, Sugerman et al.). Its I/O path is concrete: a guest disk read/write becomes a *host-OS file* read/write, and the guest display renders into a host window. The paper lists three advantages (the VMM installs like an ordinary application, it inherits the host's rich x86 driver support, and it reuses the host's scheduling and resource management) and two disadvantages: high I/O overhead because every request crosses into the host and traverses its layers, and the host OS's lack of resource-management support for performance isolation and service guarantees. Together they are why VMware's ESX Server dropped the host OS and runs on bare hardware.)
 
 #### Paravirtualization and why it is useful
 
 In paravirtualization the guest OS *knows* it is virtualized. Instead of issuing operations it knows will fail (or fail silently) on virtualized hardware, it makes explicit **hypercalls** to the hypervisor, which behave like system calls: the hypercall traps into the hypervisor, which performs the operation on the supplied data and returns control. This sidesteps the non-virtualizable-instruction problem (see the next question) and reduces the overheads of full virtualization (the guest makes hypercalls instead of issuing the problematic instructions, and can batch page-table updates into a single hypercall). The cost is that the guest OS must be modified, so it does not work for unmodified or legacy operating systems. The lecture attributes this approach to **Xen**.
+
+Paravirtualization also simplifies memory virtualization. Because the guest knows it is virtualized, it no longer needs to see a contiguous physical address space starting at 0, and it can explicitly register its page tables with the hypervisor. The hardware then uses that one table directly, instead of a guest page table plus a hypervisor shadow table as under full virtualization. The guest still has no write access to that table (otherwise it could corrupt another guest's memory), so every update traps to the hypervisor; the modified guest batches many updates into one hypercall to amortize the cost of the VM exit. On the device side, a paravirtualized guest can use the split-device model (see the device virtualization question), which removes the per-access emulation of the hypervisor-direct model.
 
 (Lecture framing: Xen is the paravirtualization example; Paper, Rosenblum & Garfinkel: the canonical example is **Disco**, a VMM for the non-virtualizable MIPS architecture; the paper never mentions Xen. Disco replaced the MIPS equivalent of the troublesome instructions with accesses to a special memory location, which also removed the traps and improved performance. The paper frames paravirtualization generally as the VMM builder *redefining the VM interface*, replacing non-virtualizable instructions with efficient virtualizable equivalents, so most applications still run unmodified while the OS is ported. Its stated drawback is incompatibility: a ported OS, required vendor cooperation, no legacy OSes, no easy migration, which is why academic projects favored paravirtualization while a fully compatible commodity product, VMware, needed binary translation instead.)
 
@@ -938,8 +1110,30 @@ The receiver, knowing the convention, reads the length (or scans to the terminat
 - **Fixed-length array**: `int data[80]`.
 - **Variable-length array**: `int data<80>`. This compiles to a struct with two fields: an integer `len` holding the actual element count and a pointer `val` to the elements. The sender sets `len` and points `val` at the data; the receiver reads the first four bytes to learn `len`, allocates that much memory, and copies the rest of the stream in. (In-memory size of a full variable-length `int` array of max size 5 on a 32-bit machine: 4-byte `len` + 4-byte `val` pointer + five 4-byte ints = 28 bytes.)
 - **Strings** are the exception: in memory they are ordinary null-terminated C strings, but on the wire they are encoded as a `len` plus `data` pair, like a variable-length array.
+- **Wire encoding rules**: every item is encoded in a multiple of 4 bytes, so a 1-byte value takes 1 data byte plus 3 bytes of padding. The byte order on the wire is big endian regardless of either machine's endianness; integers are two's complement and floats are IEEE format.
+- **Wire sizes** (excluding RPC and transport headers):
+
+```
+variable-length array of n 4-byte ints:  4 + 4n bytes   (length word, then the elements)
+    full int data<5>:                     4 + 20 = 24 bytes on the wire (28 in memory: the wire form has no pointer)
+variable-length string of length L:      4 + 4 * ceil(L / 4) bytes   (no null terminator on the wire)
+    "hello":                              4 + 5 + 3 padding = 12 bytes on the wire (6 in memory: 5 chars + null)
+```
 
 The reference for all of P4L1 is Birrell and Nelson, "Implementing Remote Procedure Calls" (ACM TOCS, 1984) alone. (Paper, Birrell & Nelson: the stub generator is named Lupine and the binding registry is Grapevine.)
+
+#### Worked example: XDR type for an N-dimensional point
+
+`get_coordinates()` returns the N-dimensional integer coordinates of a point. N varies, so the XDR interface declares a variable-length array, which `rpcgen` compiles into a length plus a pointer:
+
+```c
+struct coordinates {
+    int  len;   /* number of coordinates: 3 for a 3D point */
+    int *val;   /* points to the coordinate values {x, y, z} */
+};
+```
+
+For a 3D point the sender sets `len = 3` and points `val` at an array of three ints. On a 32-bit machine that is 4 + 4 + 3 * 4 = 20 bytes in memory; on the wire XDR sends the 4-byte length followed by the three 4-byte integers, 4 + 12 = 16 bytes.
 
 ## P4L2
 
@@ -969,10 +1163,38 @@ Stateless servers suit the two extreme models; any caching model needs a statefu
 
 - **Caching** (client-side): lets repeated reads hit local memory/disk, lowering latency and server load. The cost is cache coherence: when one client writes a block another has cached, the system needs a mechanism (on-demand, periodic, or on-open; client- or server-driven) to propagate or invalidate. Coherence requires server state, so caching and statelessness are incompatible.
 - **Replication**: every server holds all files. Requests load-balance across replicas, the system is highly available, and it is fault tolerant (a replica can fail with no loss of service). Costs: writes become complex (write synchronously to all replicas, or write one and asynchronously propagate), replicas can diverge and must be reconciled (e.g. majority voting), and the system does not scale in capacity, since adding a machine does not let you store more files.
-- **Partitioning**: each server holds a disjoint subset of files (by filename, by directory, which partitions the hierarchical namespace, or by other criteria). This scales in capacity (more machines means more files), and writes are simple because a file lives on exactly one machine. Costs: when a partition fails its files are unavailable, routing is more complex, load balancing must account for access skew, and a heavily-accessed file creates a hotspot.
+- **Partitioning**: each server holds a disjoint subset of files (by filename, by directory, which partitions the hierarchical namespace, or by other criteria). This scales in capacity (more machines means more files), and writes are simple because a file lives on exactly one machine. It also gives better availability than a single-server design, since each server holds fewer files and can respond to requests for them more quickly. Costs: when a partition fails its files are unavailable, routing is more complex, load balancing must account for access skew, and a heavily-accessed file creates a hotspot.
 - **Combination**: partition across one axis, then replicate each partition, to get scalability and availability together.
 
 Update semantics are a further axis: **session semantics** (write back on close, check for a newer version on open) are easy to reason about but poor for concurrent sharing and allow long staleness windows; **periodic updates** (client flushes periodically, server sends periodic invalidations) bound inconsistency in time. Other strategies are immutable files (never modify; create a new file) and transactions (batch updates applied atomically).
+
+The baseline these relax is **UNIX semantics**: every write is immediately visible to every other process. A single node gets this for free because all processes share one buffer cache. A DFS cannot guarantee it, because message latencies vary and there is no way to know how long to delay a read so that every write has reached the server; it accepts session or periodic semantics instead.
+
+#### Worked example: replication vs. partitioning
+
+Three servers, each able to hold 100 files:
+
+| | Replicated | Partitioned |
+|---|---|---|
+| Total files stored | 100 (every server holds the same 100) | 100 * 3 = 300 |
+| Files lost if one server fails | 0 / 100 = 0% | 100 / 300 = 33% |
+
+In general, with M servers of F files each: replication stores F files and loses none on a single failure; partitioning stores F * M files and loses 1/M of them.
+
+```
+percentage lost = (files stored only on the failed server / total files) * 100
+```
+
+#### Worked example: sizing an image store
+
+30 million users, 2,000 photos per user on average, 500 KB per photo on average, requests evenly distributed across all images.
+
+```
+3 * 10^7 users * 2 * 10^3 photos * 5 * 10^5 bytes = 3 * 10^16 bytes = 30 PB   (about 26.6 PiB)
+```
+
+- **Responsiveness: partitioning.** Full replication would put all 30 PB on every server, and adding servers would not add capacity. Partitioning spreads the images across servers, so requests for different images are served in parallel and capacity grows with the number of servers. Each partition can also be replicated if availability matters.
+- **10 servers, one crashes**: with pure partitioning each server holds 1/10 of the images (3 PB). Requests are spread evenly over images, so **10%** of requests cannot be answered. If each partition were also replicated on a second server, none would fail.
 
 ### The Sprite caching paper motivates its design based on empirical data about how users access and share files. Do you understand how the empirical data translated in specific design decisions? Do you understand what type of data structures were needed at the servers' and at the clients' side to support the operation of the Sprite system (i.e., what kind of information did they need to keep track of, what kind of fields did they need to include for their per-file/per-client/per-server data structures).
 
@@ -988,6 +1210,8 @@ Reference: Nelson, Welch, and Ousterhout, "Caching in the Sprite Network File Sy
 | Concurrent write-sharing is rare | Optimize the consistency algorithm for the no-sharing case; disable caching entirely during concurrent write-sharing, since the cost is paid infrequently. |
 
 Sprite's resulting policy: client caching (Paper, Nelson et al.: main-memory caches on both clients and servers); delayed write-back where every 30 seconds all dirty blocks not modified in the last 30 seconds are written back; every `open` goes to the server (so directories/names are not cached); and caching disabled for a file while it is concurrently write-shared, with all its accesses serialized at the server.
+
+Why write back only blocks idle for 30 seconds: blocks modified recently are likely to be modified again, so writing them back now would send the same blocks to the server over and over. Because there is no write-back on `close`, a client can open, modify, and close a file several times before any of its data reaches the server, and a closed file can still have dirty blocks in that client's cache. This is why the server must collect those blocks from the last writer when another client opens the file.
 
 (Lecture framing: the lecture presents these statistics as a study of Sprite's own production filesystem and derives the 30-second write-back interval from the 30-second deletion figure; Paper, Nelson et al.: the write %, open-duration, and deletion numbers come from the earlier "BSD study," a trace of three time-shared VAX-11/780s running 4.2 BSD UNIX; Sprite reused that trace rather than tracing Sprite itself, in its Section 5.3 simulation (Tables 1 and 2) and again in Section 7 to estimate per-user I/O rates for sizing a server. The one-third write figure is used as an upper bound ("write-through cannot reduce traffic by more than two-thirds"), not as a count of improvable operations. The 30-second interval is the UNIX convention (the 30-second sync interval), not a number tuned to the deletion statistic; the paper notes the trace actually argues for a longer delay and that it plans to experiment with longer intervals. And "concurrent write-sharing rare" is the paper's expectation about Sprite's own sharing used to justify optimizing for the no-sharing case, not a claim that the BSD trace measured sharing frequency; the paper's own sharing evidence is its Section 5.3 simulation, where of all write traffic 4041 blocks were written through for concurrent write-sharing and 6887 flushed for sequential write-sharing, and consistency accounted for about one-fourth of server traffic.)
 
@@ -1014,6 +1238,21 @@ How these are used:
 - **Concurrent write-sharing**: when another writer arrives while the current writer still has the file open, the server has the current writer write back all its dirty blocks and marks the file not cacheable (the per-file `cacheable` flag), disabling caching for everybody; all operations then go through the server. When a writer closes the file, the server sees it and makes the file cacheable again, so the remaining clients can resume caching. (Lecture framing: caching is re-enabled when a writer closes; Paper, Nelson et al.: on detecting concurrent write-sharing the server (1) tells the single writer, if any, to write back all dirty blocks (there can be at most one such writer), and (2) tells all clients currently holding the file open that it is no longer cacheable, so they drop its blocks and go to the server, giving single-timeshared-machine semantics. Clients that merely hold stale blocks but do not have the file open are not notified; they take consistency action at their next open. For simplicity Sprite does not re-enable caching for files that are already open, so the remaining writer would not resume caching until it closes and reopens the file; caching is re-enabled only for later opens.)
 
 (Paper, Nelson et al.: Sprite provides *consistency* (every read returns the most recently written data) but not *synchronization* (it does not order concurrent applications' reads and writes sensibly); applications that care about order must use file locking. Consistency "simply eliminates the network issues and reduces the problem to what it was on time-sharing systems.")
+
+#### Worked example: what does P2 read at t = 4 s?
+
+File f initially holds "a". `write` appends.
+
+| | t = 1 s | t = 2 s | t = 3 s | t = 4 s | t = 5 s |
+|---|---|---|---|---|---|
+| P1 | `open(f, 'w')` | `write(f, 'b')` | | | `close(f)` |
+| P2 | | | `open(f, 'r')` | `read(f)` | |
+
+| Semantics | P2 reads | Why |
+|---|---|---|
+| UNIX | "ab" | Every write is visible to all processes immediately. |
+| NFS | "a" | NFS aims for session semantics: P1's changes are flushed to the server on `close` at 5 s, and `open` checks with the server. P2's `open` at 3 s gets the server's copy, "a". NFS's periodic checks (by default every 3 s for files, 30 s for directories) only ask the server whether the file changed, and the server still holds "a". |
+| Sprite | "ab" | Every `open` goes to the server. P2 opens f while P1 is writing it, so the server contacts P1 and collects its dirty blocks before P2 reads, and P2 sees "ab". (Paper, Nelson et al.: an open while another client has the file open for writing is concurrent write-sharing, so the server also marks f uncacheable and P2's read is served by the server.) |
 
 ## P4L3
 
@@ -1044,6 +1283,13 @@ Why split global vs. local indices: a small global map (page/object id -> manage
 A useful refinement is to distinguish the **home node** from an **owner node**. When a non-home node accesses a page repeatedly or exclusively, continually routing updates through the home node is expensive; ownership (the right to drive coherence and modify) can migrate to that node, and the home node's role narrows to tracking who the current owner is. The address itself is a (node id, page frame number) pair; the mapping-table indirection lets the manager/owner change without changing the address.
 
 The home node's per-page metadata typically includes: which pages were accessed, and by whom (readers, writers), modification status, caching enabled/disabled, and lock status. Replicas can also be created deliberately for load balancing, hot spot avoidance, or reliability (for example triplicating state across the local machine, a nearby machine in the same rack, and a remote machine in another rack or potentially another datacenter).
+
+How coherence actions are triggered once data is written:
+
+- **Push** (proactive, eager, pessimistic): when data is written, invalidations are pushed to the nodes holding copies. It expects the worst, that the new value will be needed elsewhere right away.
+- **Pull** (reactive, lazy, optimistic): a node asks the others whether state it caches has been modified, periodically or on demand when it accesses that state. It hopes the modification is not needed elsewhere soon, so modifications can accumulate before anyone pays for an invalidation or data movement.
+
+When either one fires (after every write, or periodically) is set by the consistency model.
 
 (Paper, Protic et al.: the paper's terms are manager, owner, and **copy set**, following the Li and Hudak algorithms. The copy set is exactly this per-page list of sites holding copies. Variants differ in where the copy set lives: the centralized-manager algorithm keeps it at the manager; the improved version lets it travel with the data to each new owner; the dynamic distributed manager tracks a *probable* owner and chases a chain, degrading only logarithmically under contention.)
 
@@ -1081,6 +1327,89 @@ Example. P1 does `W(m1)X`. P2 does `R(m1)X` then `W(m2)Y` (so Y may depend on X)
 **Weak consistency.** Memory is guaranteed consistent only at explicit **synchronization points**. The layer exports a `sync` operation in addition to read and write. A process that has made updates calls sync (an **exit/release**) to push its updates out; a process that wants to see others' updates calls sync (an **entry/acquire**) to pull them in. A sync by the writer alone does not make its writes visible to a reader that has not itself synchronized. Both sides must participate: once P2 syncs, it is guaranteed to see every update that existed as of P1's sync.
 
 Example. P1 does `W(m1)X` then `sync`. P2 at that moment is not guaranteed to see `X`, because P2 has not synchronized. After P2 performs its own `sync`, it is guaranteed to see `X` (and all other updates that preceded P1's sync).
+
+Weak-consistency variants: one sync for all of the state; a sync per subset of the state (for example per page); or separate entry/acquire and exit/release operations as above. The benefit is that the DSM layer limits data movement and coherence operations to what the program asks for. The cost is that the layer must keep extra state to support the extra operations.
+
+#### Worked timelines
+
+Time runs left to right as seen by an outside observer; memory starts at 0. To decide whether an execution fits a model, look for one ordering of all operations that respects the model's rules and gives every read the value it returned.
+
+**Strict.**
+
+```
+time ->   t1        t2        t3        t4
+P1:       W(m1)X
+P2:                 W(m2)Y
+P3:                           R(m1)X    R(m2)Y
+```
+
+Strictly consistent: each read returns the latest write in real time. Strict consistency requires exactly this. If P3 is close to P2 and far from P1, P1's write can arrive after P2's, and strict consistency still does not allow P3 to see X late, which is why latency, loss, and reordering make it impossible to guarantee.
+
+**Sequential, allowed.**
+
+```
+time ->   t1        t2        t3                   t4
+P1:       W(m1)X
+P2:                 W(m2)Y
+P3:                           R(m1)X or R(m1)0     R(m2)Y
+```
+
+Both outcomes are sequentially consistent. For `R(m1)0` the ordering is W(m2)Y, P3's R(m1)0, W(m1)X, P3's R(m2)Y.
+
+**Sequential, not allowed.**
+
+```
+time ->   t1        t2        t3        t4
+P1:       W(m1)X
+P2:                 W(m2)Y
+P3:                           R(m1)X    R(m2)0
+P4:                           R(m2)Y    R(m1)0
+```
+
+P3 sees X while m2 is still 0, so for P3 the write to m1 came first. P4 sees Y while m1 is still 0, so for P4 the write to m2 came first. No single ordering satisfies both, so this is not sequentially consistent. It is causally consistent, because the two writes are concurrent.
+
+The lecture's figure for this case has P3 reading `R(m1)X, R(m2)Y` and P4 reading `R(m1)0, R(m2)Y`. Taken literally, that execution does fit one ordering (P4's R(m1)0, W(m1)X, W(m2)Y, then the remaining reads), so it shows the violation only under the lecture's reading that P4 "sees m2 already updated to y while m1 is still 0". The timeline above shows the disagreement without that ambiguity.
+
+**Causal, not allowed.**
+
+```
+time ->   t1        t2                    t3        t4
+P1:       W(m1)X
+P2:                 R(m1)X -> W(m2)Y
+P4:                                       R(m2)Y    R(m1)0
+```
+
+P2 read X before writing Y, so Y may depend on X (for example Y computed from X), and W(m1)X must be seen before W(m2)Y everywhere. P4 sees Y and then still reads m1 = 0, which reverses that order: not causally consistent. The lecture's figure for this case has P4 reading `R(m1)0` first and `R(m2)Y` second. Taken literally, that order is causally consistent, because P4 reads m1 = 0 before it reads Y and never reads 0 at m1 after seeing Y (one legal order: P4's R(m1)0, W(m1)X, W(m2)Y, P4's R(m2)Y); it shows the violation only under the lecture's reading that P4 sees m2 updated to Y before m1 is updated to X. The timeline above shows that order directly.
+
+**Weak.**
+
+```
+time ->   t1        t2      t3        t4      t5
+P1:       W(m1)X    sync
+P2:                         R(m1)0    sync    R(m1)X
+```
+
+Weakly consistent. P2's first read may return 0 even though it comes after P1's write and sync in real time, because P2 has not synchronized. After P2's sync, the read of m1 must return X.
+
+#### Worked example: is this execution causally consistent?
+
+All operations are on location m1, which starts at 0. Columns are successive time intervals.
+
+| | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| P1 | W(m1)1 | R(m1)2 | W(m1)3 | | |
+| P2 | W(m1)2 | R(m1)1 | W(m1)4 | R(m1)4 | R(m1)3 |
+| P3 | | | | R(m1)3 | R(m1)2 |
+
+**Causal relations.** W(m1)1 and W(m1)2 are concurrent. P1 read 2 before writing 3, so W(m1)2 -> W(m1)3; P2 read 1 before writing 4, so W(m1)1 -> W(m1)4. Program order adds W(m1)1 -> W(m1)3 and W(m1)2 -> W(m1)4. W(m1)3 and W(m1)4 are concurrent: neither writer read the other's value first.
+
+**Per processor.**
+
+- P1 sees 1, 2, 3: allowed (1 and 2 are concurrent; 2 comes before 3).
+- P2 sees 2, 1, 4, 3: allowed (each concurrent pair may appear in either order, and 1 and 2 both come before 3 and 4).
+- P3 sees 3, then 2: violates W(m1)2 -> W(m1)3. Once a processor has seen 3, it must not later see the older value 2.
+
+**Answers.** P1 and P2 observe causally consistent reads. The execution is **not** causally consistent, because of P3. P2 reading 4 and then 3 is allowed, since those two writes are concurrent.
 
 #### Which models come from where
 
@@ -1163,6 +1492,14 @@ Failure probability rises with component count because each component fails inde
 P(at least one failure) = 1 - (1 - p)^n
 ```
 
-Worked values: with `p = 0.03`, `n = 10` gives about 26%; `n = 100` gives about 95%. Real clouds have thousands to hundreds of thousands of components, so even with reliable hardware something is always failing. The system must therefore build in failure handling: timeouts for detection, restart and retry for recovery, and backup, replication, and checkpointing to limit loss.
+Worked values: with `p = 0.03`, `n = 10` gives about 26%; `n = 100` gives about 95%. The arithmetic, and the same formula at `n = 10,000`:
+
+```
+n = 10:       1 - (0.97)^10    = 1 - 0.737   ~ 0.26
+n = 100:      1 - (0.97)^100   = 1 - 0.0476  ~ 0.95
+n = 10,000:   1 - (0.97)^10000 = 1 - e^(10000 * ln 0.97) = 1 - e^(-304.6) ~ 1 - 5 * 10^(-133) ~ 1
+```
+
+Real clouds have thousands to hundreds of thousands of components, so even with reliable hardware something is always failing. The system must therefore build in failure handling: timeouts for detection, restart and retry for recovery, and backup, replication, and checkpointing to limit loss.
 
 P4L4 has no assigned paper; the material above is from the Datacenter Technologies lecture notes.
