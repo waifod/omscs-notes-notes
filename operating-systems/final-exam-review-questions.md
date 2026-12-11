@@ -7,20 +7,20 @@ lecture: final-exam-review-questions
 
 # Final Exam Review Questions
 
-This document provides thorough, exam-ready answers to all final exam review questions for the Operating Systems course, organized by lecture (P3L1 through P4L4). Answers are drawn from the course lectures and the referenced papers (Fedorova et al. on scheduling, Anderson on spinlocks, Popek & Goldberg and Rosenblum & Garfinkel on virtualization, Birrell & Nelson on RPC, Nelson, Welch & Ousterhout on the Sprite file system, and Protic et al. on distributed shared memory). Where relevant, pseudocode, comparison tables, and quantitative formulas are included. Where a lecture diverges from its assigned paper, the lecture's exam-facing version is given first and the paper's account is marked inline as `(Lecture framing: ...; Paper, <Author>: ...)`; paper-only additions are marked `(Paper, <Author>: ...)`.
+This document provides thorough, exam-ready answers to all final exam review questions for the Operating Systems course, organized by lecture (P3L1 through P4L4). Answers are drawn from the course lectures and the referenced papers (Fedorova et al. on scheduling, Anderson on spinlocks, Popek & Goldberg and Rosenblum & Garfinkel on virtualization, Birrell & Nelson on remote procedure calls (RPC), Nelson, Welch & Ousterhout on the Sprite file system, and Protic et al. on distributed shared memory). Where relevant, pseudocode, comparison tables, and quantitative formulas are included. Where a lecture diverges from its assigned paper, the lecture's exam-facing version is given first and the paper's account is marked inline as `(Lecture framing: ...; Paper, <Author>: ...)`; paper-only additions are marked `(Paper, <Author>: ...)`.
 
 ## P3L1
 
 ### How does scheduling work? What are the basic steps and data structures involved in scheduling a thread on the CPU?
 
-Scheduling is the operating system's job of deciding how and when the ready tasks in the system get to run on the shared CPUs. It applies to both user-level and kernel-level tasks. The scheduler's single objective is to pick the next task to run from the ready queue, and it is invoked whenever the CPU becomes idle or could usefully be reassigned.
+Scheduling is the operating system's job of deciding how and when the ready tasks in the system get to run on the shared central processing units (CPUs). It applies to both user-level and kernel-level tasks. The scheduler's single objective is to pick the next task to run from the ready queue, and it is invoked whenever the CPU becomes idle or could usefully be reassigned.
 
 #### When the scheduler runs
 
 The scheduler is dispatched on any of these events:
 
 - A running task completes or exits.
-- A running task blocks (for example, it issues an I/O request and is moved to a device wait queue), freeing the CPU.
+- A running task blocks (for example, it issues an input/output (I/O) request and is moved to a device wait queue), freeing the CPU.
 - A new task becomes runnable, or a task returns from a wait queue, which may warrant preempting the current task.
 - A timeslice (time quantum) expires on a timesharing system.
 
@@ -30,18 +30,18 @@ The central data structure is the **runqueue** (the ready queue). It is only *lo
 
 | Policy | Natural runqueue form |
 |---|---|
-| First-Come-First-Serve (FCFS) | Simple FIFO queue |
+| First-Come-First-Serve (FCFS) | Simple first-in-first-out (FIFO) queue |
 | Shortest Job First (SJF) | Ordered queue or balanced tree keyed on run time |
 | Priority | One FIFO queue per priority level |
 | Multi-level feedback | Several queues, each with its own timeslice and rules |
-| Linux CFS | Red-black tree keyed on virtual runtime |
+| Linux Completely Fair Scheduler (CFS) | Red-black tree keyed on virtual runtime |
 
 A structure optimized for one policy is usually a poor fit for another. For FCFS the scheduler needs only the head of the queue; for SJF it must efficiently locate the minimum-runtime task, so a sorted structure or tree is preferable.
 
 #### Steps to put a thread on the CPU
 
 1. The scheduler selects a task from the runqueue according to the policy and removes it.
-2. The task is **dispatched**: the OS context switches to it, enters user mode, sets the program counter to the task's next instruction, and begins execution.
+2. The task is **dispatched**: the operating system (OS) context switches to it, enters user mode, sets the program counter to the task's next instruction, and begins execution.
 3. If the policy uses timeslices, a timer is armed so the scheduler regains control when the quantum expires.
 4. On preemption, timeslice expiry, or a block, the scheduler saves the task's context and returns it to the appropriate (and possibly different) runqueue, then selects and context switches to the next task.
 
@@ -240,7 +240,7 @@ T1 has priority 110 and T2 has priority 135. Both are in the timesharing range 1
 
 #### Why O(1) gave way to CFS
 
-The structural flaw: once a task lands in the expired array it cannot run again until **every** task in the active array has exhausted its timeslice. For an interactive, latency-sensitive application (the canonical example is a voice call such as Skype), this introduces unacceptable **jitter**. More broadly, the O(1) scheduler made no real **fairness** guarantee: it did not ensure a task received CPU time in proportion to its priority over a given interval. These problems motivated the **Completely Fair Scheduler** (CFS), the default for non-real-time tasks since Linux 2.6.23.
+The structural flaw: once a task lands in the expired array it cannot run again until **every** task in the active array has exhausted its timeslice. For an interactive, latency-sensitive application (the canonical example is a voice call such as Skype), this introduces unacceptable **jitter**. More broadly, the O(1) scheduler made no real **fairness** guarantee: it did not ensure a task received CPU time in proportion to its priority over a given interval. These problems motivated the **CFS**, the default for non-real-time tasks since Linux 2.6.23.
 
 #### The CFS replacement
 
@@ -277,7 +277,7 @@ CPI does not add across cores. In that worst case the machine as a whole complet
 
 #### The CPI experiment and its conclusion
 
-Because the real processor has no CPI counter, she uses a simulator modeling 4 cores with 4 hardware contexts each, 16 contexts total. (Lecture framing: the lecture calls this a "4-way SMT" platform; Paper, Fedorova et al.: it actually models fine-grained multithreading, one set of functional units interleaving threads with a context switch every cycle and at most one instruction issued per cycle, and explicitly names SMT as the design it did *not* build.) The course treats SMT, hyperthreading, and CMT as synonyms. She builds a synthetic workload of 16 threads with CPIs of 1, 6, 11, and 16 (four of each), where CPI = 1 is the most compute-bound and CPI = 16 the most memory-bound, and runs four schedules that place different mixes on each core, using IPC as the metric.
+Because the real processor has no CPI counter, she uses a simulator modeling 4 cores with 4 hardware contexts each, 16 contexts total. (Lecture framing: the lecture calls this a "4-way simultaneous multithreading (SMT)" platform; Paper, Fedorova et al.: it actually models fine-grained multithreading, one set of functional units interleaving threads with a context switch every cycle and at most one instruction issued per cycle, and explicitly names SMT as the design it did *not* build.) The course treats SMT, hyperthreading, and CMT as synonyms. She builds a synthetic workload of 16 threads with CPIs of 1, 6, 11, and 16 (four of each), where CPI = 1 is the most compute-bound and CPI = 16 the most memory-bound, and runs four schedules that place different mixes on each core, using IPC as the metric.
 
 The result: schedules that spread high- and low-CPI threads **across** cores (a well-mixed assignment) kept the pipeline well utilized and produced high IPC, while schedules that clustered similar-CPI threads onto the same core produced low IPC. (Paper, Fedorova et al.: the balanced schedules perform about twice as well as the fully clustered one and about 1.5 times better than the partially clustered one. In the bad schedules the cores packed with CPI-1 threads are saturated while the other cores are under-utilized.) The exam-facing conclusion is that **scheduling threads with mixed CPI values yields higher platform utilization**.
 
@@ -288,7 +288,7 @@ She then asks whether this synthetic spread is realistic by profiling real bench
 Modern platforms expose **hardware counters** that update as the processor executes, read through interfaces such as oprofile or the Linux `perf` tool. The ones useful for classifying a thread and judging utilization:
 
 - **IPC** (or its reciprocal CPI): near 1 (IPC) suggests compute-bound; low IPC / high CPI suggests memory-bound.
-- **Cache miss counters** (L1, L2, last-level cache): a high LLC miss rate suggests the thread is memory-bound, though it can instead mean a cold cache after the thread has entered a new execution phase; few misses suggest compute-bound.
+- **Cache miss counters** (L1, L2, last-level cache (LLC)): a high LLC miss rate suggests the thread is memory-bound, though it can instead mean a cold cache after the thread has entered a new execution phase; few misses suggest compute-bound.
 - **Power/energy counters**: additional input for the scheduler's model.
 
 Software sleep-time tracking, used earlier to tell interactive from compute-bound tasks, does not work here: a thread stalled on memory is not sleeping on a software queue, and software accounting is far too slow when a hardware context switch costs only cycles. Schedulers therefore combine several counters, often through platform-specific models trained on known workloads, to pick a thread mix that keeps all system components busy with minimal mutual interference.
@@ -299,7 +299,7 @@ Software sleep-time tracking, used earlier to tell interactive from compute-boun
 
 #### Mapping virtual to physical memory
 
-The OS gives each process its own **virtual address space** and maps it to physical DRAM using **page tables**, which it maintains per process. The virtual address space is divided into fixed-size **pages**; physical memory is divided into **page frames** of the same size. A page table maps pages to frames: a virtual address is split into a **virtual page number (VPN)** and an **offset**; the VPN indexes the page table to produce a **physical frame number (PFN)**, and the PFN combined with the offset gives the exact physical address. Keeping page and frame sizes equal means only the frame's base needs translating; the offset carries straight through.
+The OS gives each process its own **virtual address space** and maps it to physical dynamic random-access memory (DRAM) using **page tables**, which it maintains per process. The virtual address space is divided into fixed-size **pages**; physical memory is divided into **page frames** of the same size. A page table maps pages to frames: a virtual address is split into a **virtual page number (VPN)** and an **offset**; the VPN indexes the page table to produce a **physical frame number (PFN)**, and the PFN combined with the offset gives the exact physical address. Keeping page and frame sizes equal means only the frame's base needs translating; the offset carries straight through.
 
 The hardware **memory management unit (MMU)** performs the translation on every reference and uses the page table entry's bits to validate it. On x86 a dedicated register (**CR3**) points to the active process's page table, and it is reloaded on every context switch.
 
@@ -327,7 +327,7 @@ COW thus defers and minimizes copying: only the pages that are actually written 
 
 #### Why the problem exists
 
-A process's virtual address space can be far larger than physical DRAM. On a 32-bit architecture each process can address 2^32 = 4GB; with 8GB of RAM, three processes could each ask for 4GB and together demand far more than exists. The resolution is **swapping / demand paging**: physical memory holds only the pages currently in use, and the rest live on secondary storage (disk).
+A process's virtual address space can be far larger than physical DRAM. On a 32-bit architecture each process can address 2^32 = 4GB; with 8GB of random-access memory (RAM), three processes could each ask for 4GB and together demand far more than exists. The resolution is **swapping / demand paging**: physical memory holds only the pages currently in use, and the rest live on secondary storage (disk).
 
 #### Demand paging
 
@@ -441,7 +441,7 @@ Once those mappings exist, reads and writes that land in the shared range are vi
 #### Mechanisms
 
 - **SysV shared memory**: the OS maintains shared memory as *segments* identified by a system-wide key. A process creates or opens a segment (`shmget`), the key is generated so independent processes can agree on it (`ftok`), the segment is attached into the address space (`shmat`), detached (`shmdt`), and controlled or destroyed (`shmctl` with `IPC_RMID`). Segments are system-wide persistent resources: a segment survives detachment and lives until explicitly destroyed or the system reboots. This differs from ordinary process-local memory, which is reclaimed when the process exits. The OS caps the number and total size of segments.
-- **POSIX shared memory**: uses files rather than segments. The "files" live in the `tmpfs` in-memory filesystem, so the OS reuses file data structures to represent pages of physical memory. A region is created or opened with `shm_open`, mapped with `mmap`, unmapped with `munmap`; `shm_unlink` removes the backing object. Because a file descriptor names the region, no key-generation step is needed.
+- **Portable Operating System Interface (POSIX) shared memory**: uses files rather than segments. The "files" live in the `tmpfs` in-memory filesystem, so the OS reuses file data structures to represent pages of physical memory. A region is created or opened with `shm_open`, mapped with `mmap`, unmapped with `munmap`; `shm_unlink` removes the backing object. Because a file descriptor names the region, no key-generation step is needed.
 - **Memory-mapped files**: a file mapped into multiple address spaces is another route to the same effect.
 
 #### Do processes use the same virtual addresses?
@@ -454,7 +454,7 @@ A direct consequence for programmers: you cannot store a raw pointer (an absolut
 
 #### Is copying eliminated?
 
-Copying is reduced but not necessarily eliminated. The goal of both message-based and memory-based IPC is to move data from one process's address space to another's. With shared memory, the data is only visible to the peer if it physically resides in the shared region. If a process produces data somewhere else in its own address space, it must copy that data into the shared region before the peer can see it, and the peer may copy it back out. The copy is avoided only when a process allocates and operates on the data in place within the shared region to begin with. One common case where a copy is saved entirely: if a process only needs to *read* arguments the peer left in the region, it can work on them in place rather than copy them elsewhere first.
+Copying is reduced but not necessarily eliminated. The goal of both message-based and memory-based inter-process communication (IPC) is to move data from one process's address space to another's. With shared memory, the data is only visible to the peer if it physically resides in the shared region. If a process produces data somewhere else in its own address space, it must copy that data into the shared region before the peer can see it, and the peer may copy it back out. The copy is avoided only when a process allocates and operates on the data in place within the shared region to begin with. One common case where a copy is saved entirely: if a process only needs to *read* arguments the peer left in the region, it can work on them in place rather than copy them elsewhere first.
 
 So the honest statement is: shared memory removes the *mandatory* kernel-mediated copies of message passing, but any copies the application does to marshal data into and out of the shared region remain the application's responsibility.
 
@@ -475,7 +475,7 @@ Windows exploits exactly this crossover with **Local Procedure Calls (LPC)**: pa
 
 **Message-based IPC**
 - Pro: simplicity. The kernel manages the channel, the synchronization, and the data movement. The developer writes `send`/`recv` and little else.
-- Pro: the OS can layer on useful semantics (message priorities, scheduling, flow control; a socket can carry an entire protocol stack such as TCP/IP, and the same API works across machines).
+- Pro: the OS can layer on useful semantics (message priorities, scheduling, flow control; a socket can carry an entire protocol stack such as Transmission Control Protocol/Internet Protocol (TCP/IP), and the same application programming interface (API) works across machines).
 - Con: overhead. Every operation is a system call with a copy, so a request-response costs four crossings and four copies.
 - Forms: pipes (byte stream, two endpoints, no message boundaries), message queues (OS understands discrete, possibly prioritized messages), sockets (`send`/`recv` through a kernel buffer, works within a host or across the network).
 
@@ -703,7 +703,7 @@ When a spinner sees the lock free, it waits before attempting the atomic. By the
 
 **Choosing the delay:**
 - **Static delay**: a fixed value derived from, for example, the CPU id. Simple, and under heavy load it spreads atomics out well. But under light load it imposes pointless waits; a high-id CPU may wait a long time even with no contention.
-- **Dynamic delay**: each thread picks a random delay from a range that grows with *perceived* contention, estimated by counting failed `test_and_set` operations (more failures imply more contention). Adapts to actual load, so it avoids the unnecessary waits static delay suffers under light load. (Lecture framing: the lecture does not mention that these schemes are borrowed from network arbitration; Paper, Anderson: models a lock as a CSMA network: statically assigned slots come from BRAM, static mean delays between references from Aloha, and dynamic delay from Ethernet's exponential backoff, which doubles a processor's mean delay on each collision, caps the mean delay at the number of processors, and restarts each visit at half the previous delay. The paper also warns the analogy is imperfect, because a network collision aborts all parties equally while a test-and-set "collision" still lets one processor win.)
+- **Dynamic delay**: each thread picks a random delay from a range that grows with *perceived* contention, estimated by counting failed `test_and_set` operations (more failures imply more contention). Adapts to actual load, so it avoids the unnecessary waits static delay suffers under light load. (Lecture framing: the lecture does not mention that these schemes are borrowed from network arbitration; Paper, Anderson: models a lock as a carrier-sense multiple access (CSMA) network: statically assigned slots come from BRAM, static mean delays between references from Aloha, and dynamic delay from Ethernet's exponential backoff, which doubles a processor's mean delay on each collision, caps the mean delay at the number of processors, and restarts each visit at half the previous delay. The paper also warns the analogy is imperfect, because a network collision aborts all parties equally while a test-and-set "collision" still lets one processor win.)
 
 **Problem to fix**: the delay trades contention for delay. It reduces wasted atomics but introduces artificial waiting time, and it still does nothing about the fundamental fact that, under invalidation, each release still forces every spinner to miss and re-read to learn the lock is free.
 
@@ -787,7 +787,7 @@ Because `delay()` here runs on every failed iteration, including while the lock 
 
 #### The device interface
 
-Every device exposes a small set of control registers that the CPU can read and write across the CPU/device interconnect (typically PCI Express on modern platforms, with legacy PCI/PCI-X for compatibility). These registers fall into three groups:
+Every device exposes a small set of control registers that the CPU can read and write across the CPU/device interconnect (typically Peripheral Component Interconnect (PCI) Express on modern platforms, with legacy PCI/PCI-X for compatibility). These registers fall into three groups:
 
 - **Command registers**: the CPU writes these to tell the device what to do.
 - **Data registers**: used to move data into and out of the device.
@@ -802,8 +802,8 @@ The CPU reaches these registers in one of two ways. Under **memory-mapped I/O**,
 1. A user process issues a system call for the operation it wants (for example, send this packet, write this block).
 2. The kernel runs the in-kernel stack for that device and does any preprocessing needed to turn the user's buffer into something the device expects (for example, forming a TCP/IP packet from a raw buffer).
 3. The kernel invokes the appropriate **device driver**, the device-specific software component responsible for all access, management, and control of that device.
-4. The driver configures the request on the device using PIO or DMA (details below), writing commands into the command registers and arranging for the data to reach the device.
-5. The device performs the actual request (the NIC puts the packet on the wire; the disk performs the block read).
+4. The driver configures the request on the device using programmed I/O (PIO) or direct memory access (DMA) (details below), writing commands into the command registers and arranging for the data to reach the device.
+5. The device performs the actual request (the network interface card (NIC) puts the packet on the wire; the disk performs the block read).
 
 The driver is responsible for making sure that commands and data are neither overwritten nor dropped before the device consumes them.
 
@@ -820,7 +820,7 @@ A third option is **OS bypass**: the OS maps a device's registers directly into 
 
 #### PIO vs. DMA
 
-| | Programmed I/O (PIO) | Direct Memory Access (DMA) |
+| | PIO | DMA |
 |---|---|---|
 | Extra hardware | None; works with a plain PCI interconnect | Requires a DMA controller |
 | Who moves the data | CPU writes every chunk into the data registers | DMA controller moves data between memory and device |
@@ -857,7 +857,7 @@ DMA is not free: configuring the controller takes many more cycles than a single
 
 | Abstraction | Purpose | Persisted? |
 |---|---|---|
-| **File** (via file descriptor) | The thing the VFS operates on; the fd is an integer handed back on open | the file is |
+| **File** (via file descriptor) | The thing the VFS operates on; the file descriptor (fd) is an integer handed back on open | the file is |
 | **inode** ("index node") | Holds the index of all data blocks for one file plus metadata (owner, permissions, size); lets a file's blocks be scattered across the disk | yes, in a block |
 | **dentry** (directory entry) | Represents one path component during traversal (for `/users/ada`: one each for `/`, `/users`, `/users/ada`); cached in the **dentry cache** so repeat lookups skip re-reading directory files | no, memory only |
 | **superblock** | Describes how the filesystem is laid out on the device (map of inodes, data blocks, free space); used for allocation and lookup | yes |
@@ -910,7 +910,7 @@ max file size            = addressable blocks * block size
 
 The triple-indirect term dominates (2^33 * 2^13 = 2^46 bytes for 8 KB blocks).
 
-**4 KB blocks** (same layout: 12 direct pointers, 4-byte pointers): PPB = 4096 / 4 = 1024.
+**4 KB blocks** (same layout: 12 direct pointers, 4-byte pointers): pointers per block (PPB) = 4096 / 4 = 1024.
 
 ```
 max file size = (12 + 1024 + 1024^2 + 1024^3) * 4 KB
@@ -952,7 +952,7 @@ The textbook definition is Popek and Goldberg's: a virtual machine is "an effici
 
 #### History
 
-Virtualization began in the 1960s at IBM, when computing meant a few large mainframes shared by many users, and the goal was to run diverse workloads under different operating systems on one machine. It then lapsed: mainframes were not ubiquitous, commodity x86 hardware was cheap, and capable multitasking operating systems made it simpler to buy another box than to make several OSes coexist. (Paper, Rosenblum & Garfinkel: by the late 1980s VMMs were regarded as little more than a historical curiosity.) It returned when data centers grew large, servers sat underutilized (roughly 10 to 20 percent average utilization), admin headcount rose, and power and cooling costs climbed, until operating expenses dominated IT budgets. Consolidating workloads onto fewer, better-managed machines brought those costs back down.
+Virtualization began in the 1960s at IBM, when computing meant a few large mainframes shared by many users, and the goal was to run diverse workloads under different operating systems on one machine. It then lapsed: mainframes were not ubiquitous, commodity x86 hardware was cheap, and capable multitasking operating systems made it simpler to buy another box than to make several OSes coexist. (Paper, Rosenblum & Garfinkel: by the late 1980s VMMs were regarded as little more than a historical curiosity.) It returned when data centers grew large, servers sat underutilized (roughly 10 to 20 percent average utilization), admin headcount rose, and power and cooling costs climbed, until operating expenses dominated information technology (IT) budgets. Consolidating workloads onto fewer, better-managed machines brought those costs back down.
 
 (Lecture framing: the "cheap hardware made it unnecessary, then data-center sprawl made it necessary again" arc; Paper, Rosenblum & Garfinkel: sharpens the irony: the very combination that killed VMMs, cheap hardware plus capable operating systems, is what later caused the problems VMMs solve, because cheap hardware proliferated underused machines and more capable operating systems grew "fragile and vulnerable," pushing admins to one-application-per-machine. It argues a VMM is going forward "less a vehicle for multitasking and more a solution for security and reliability." It also adds a different origin for the 1990s revival the lecture omits: Stanford researchers used VMs to make hard-to-program massively parallel machines look like existing platforms so they could reuse existing operating systems, and that project produced the people and ideas behind VMware.)
 
@@ -964,7 +964,7 @@ Benefits that follow: **consolidation** (fewer machines, less space, lower power
 |---|---|---|
 | Where the VMM runs | Directly on the hardware | As a module inside a full host OS |
 | Device drivers | A problem: the hypervisor must manage all devices, so a **service VM** (a privileged VM running a standard OS with full hardware access) typically runs the drivers | Reuses the host OS's existing drivers and services, so much less to build |
-| Examples | Xen (privileged **dom0** runs the drivers, guest **domUs** run on top), VMware ESX | KVM (built into Linux) plus the QEMU emulator for critical instructions and I/O |
+| Examples | Xen (privileged **dom0** runs the drivers, guest **domUs** run on top), VMware Elastic Sky X (ESX) | Kernel-based Virtual Machine (KVM) (built into Linux) plus the Quick Emulator (QEMU) emulator for critical instructions and I/O |
 | Tradeoff | Device non-uniformity is the main difficulty; closest to the hardware | Leverages the host, can run native apps alongside guests; pays host-crossing overhead on I/O |
 
 More products from the lecture quiz: VMware ESX, Citrix XenServer, and Microsoft Hyper-V are bare-metal (hypervisor-based); KVM, VMware Fusion, VirtualBox, and VMware Player are hosted. In KVM the host OS switches into a module that takes a hypervisor-like role, with the rest of the OS in a supporting role, like a privileged partition.
@@ -977,7 +977,7 @@ In paravirtualization the guest OS *knows* it is virtualized. Instead of issuing
 
 Paravirtualization also simplifies memory virtualization. Because the guest knows it is virtualized, it no longer needs to see a contiguous physical address space starting at 0, and it can explicitly register its page tables with the hypervisor. The hardware then uses that one table directly, instead of a guest page table plus a hypervisor shadow table as under full virtualization. The guest still has no write access to that table (otherwise it could corrupt another guest's memory), so every update traps to the hypervisor; the modified guest batches many updates into one hypercall to amortize the cost of the VM exit. On the device side, a paravirtualized guest can use the split-device model (see the device virtualization question), which removes the per-access emulation of the hypervisor-direct model.
 
-(Lecture framing: Xen is the paravirtualization example; Paper, Rosenblum & Garfinkel: the canonical example is **Disco**, a VMM for the non-virtualizable MIPS architecture; the paper never mentions Xen. Disco replaced the MIPS equivalent of the troublesome instructions with accesses to a special memory location, which also removed the traps and improved performance. The paper frames paravirtualization generally as the VMM builder *redefining the VM interface*, replacing non-virtualizable instructions with efficient virtualizable equivalents, so most applications still run unmodified while the OS is ported. Its stated drawback is incompatibility: a ported OS, required vendor cooperation, no legacy OSes, no easy migration, which is why academic projects favored paravirtualization while a fully compatible commodity product, VMware, needed binary translation instead.)
+(Lecture framing: Xen is the paravirtualization example; Paper, Rosenblum & Garfinkel: the canonical example is **Disco**, a VMM for the non-virtualizable Microprocessor without Interlocked Pipeline Stages (MIPS) architecture; the paper never mentions Xen. Disco replaced the MIPS equivalent of the troublesome instructions with accesses to a special memory location, which also removed the traps and improved performance. The paper frames paravirtualization generally as the VMM builder *redefining the VM interface*, replacing non-virtualizable instructions with efficient virtualizable equivalents, so most applications still run unmodified while the OS is ported. Its stated drawback is incompatibility: a ported OS, required vendor cooperation, no legacy OSes, no easy migration, which is why academic projects favored paravirtualization while a fully compatible commodity product, VMware, needed binary translation instead.)
 
 ### What were the problems with virtualizing x86? How does protection of x86 used to work and how does it work now? How were/are the virtualization problems on x86 fixed?
 
@@ -1003,11 +1003,11 @@ The lecture's canonical example is interrupt enable/disable via the flags regist
 
 **1. Binary translation (full virtualization, VMware).** Keep the guest *unmodified* by inspecting kernel instruction blocks at runtime, at a basic-block granularity (such as a loop or a function), before they execute. A block with none of the 17 instructions is marked safe and runs at hardware speed; a block containing one has that instruction rewritten into an alternate sequence that emulates the intended behavior. Overheads are reduced by caching translated fragments and only translating kernel code. This runs unmodified and legacy guests but adds translation latency.
 
-(Paper, Rosenblum & Garfinkel: VMware runs only kernel code under the translator, translates each block into a similar block with the problematic instructions replaced, and caches it in a **trace cache** so a block is translated only on first execution. The output "looks much like" paravirtualized output, except changes are applied at first execution rather than to OS source. VMware's translator is simpler than cross-ISA translators because source and target ISAs are nearly identical. Binary translation is also a *performance* optimization: by removing frequently-trapping privileged instructions it cuts trap overhead, which is especially high on deep-pipeline x86 CPUs; once the trace cache is warm, speed is nearly indistinguishable from direct execution.)
+(Paper, Rosenblum & Garfinkel: VMware runs only kernel code under the translator, translates each block into a similar block with the problematic instructions replaced, and caches it in a **trace cache** so a block is translated only on first execution. The output "looks much like" paravirtualized output, except changes are applied at first execution rather than to OS source. VMware's translator is simpler than cross-instruction set architecture (ISA) translators because source and target ISAs are nearly identical. Binary translation is also a *performance* optimization: by removing frequently-trapping privileged instructions it cuts trap overhead, which is especially high on deep-pipeline x86 CPUs; once the trace cache is warm, speed is nearly indistinguishable from direct execution.)
 
 **2. Paravirtualization (Xen).** Modify the guest so it never issues the bad instructions, making explicit hypercalls instead. Lower overhead than binary translation, but requires guest modification, so no unmodified or legacy guests. (Paper, Rosenblum & Garfinkel: canonical example is Disco/MIPS, not Xen, as noted in the previous question.)
 
-**3. Hardware virtualization (the eventual fix).** Around 2005 AMD (Pacifica) and Intel (Vanderpool) changed the chips so the 17 instructions trap and pass control to the hypervisor, and added the root/non-root modes above. Per-vCPU state lives in a hardware-walked control structure (**VMCS** on Intel, **VMCB** on AMD) that specifies what traps. Memory structures were tagged with VM identifiers, enabling **extended page tables** and **tagged TLBs**, so a world switch no longer has to flush the previous VM's TLB entries, because the MMU matches both the virtual address and the VM identifier against each entry. I/O support was added (multiqueue devices, better interrupt routing). Intel brands these along three axes: **VT-x** (CPU: fix the instructions, extended page tables), **VT-d** (chipset: I/O routing, direct device access), and device-resident **IOV**/**VMDq** (DMA remapping, per-VM queues).
+**3. Hardware virtualization (the eventual fix).** Around 2005 AMD (Pacifica) and Intel (Vanderpool) changed the chips so the 17 instructions trap and pass control to the hypervisor, and added the root/non-root modes above. Per-virtual CPU (vCPU) state lives in a hardware-walked control structure (**virtual machine control structure** (VMCS) on Intel, **virtual machine control block** (VMCB) on AMD) that specifies what traps. Memory structures were tagged with VM identifiers, enabling **extended page tables** and **tagged TLBs**, so a world switch no longer has to flush the previous VM's TLB entries, because the MMU matches both the virtual address and the VM identifier against each entry. I/O support was added (multiqueue devices, better interrupt routing). Intel brands these along three axes: **VT-x** (CPU: fix the instructions, extended page tables), **VT-d** (chipset: I/O routing, direct device access), and device-resident **IOV**/**VMDq** (DMA remapping, per-VM queues).
 
 (Paper, Popek & Goldberg: forcing the 17 sensitive-but-unprivileged instructions to trap is exactly making x86 satisfy Theorem 1. Once they trap they join the privileged set, so the sensitive set becomes a subset of the privileged set, and the trap-and-emulate VMM the paper proves constructible can be built directly in hardware rather than worked around in software.)
 
@@ -1058,15 +1058,15 @@ Concretely, RPC provides:
 |---|---|---|
 | Binding / registry | Global distributed registry vs. per-machine registry (and points in between) | A global registry carries heavy lookup traffic and must stay highly available, but the client need not know where the server runs. A per-machine registry is cheap and simple, but the client must already know the server's machine; it only resolves the port. |
 | Failure semantics | Return a catch-all error vs. attempt richer diagnosis; retry vs. do not retry | So many independent things can fail (lost request, lost reply, dead network link, crashed server machine, crashed server process, overloaded server) that the runtime usually cannot say which. A single catch-all failure is honest but uninformative; retrying can mask transient faults but changes the call's guarantee (see below). |
-| Interface specification (IDL) | Language-agnostic (e.g. XDR) vs. language-specific (e.g. Java RMI uses Java) | A language-specific IDL is natural if you already know that language and avoids learning a new notation. A language-agnostic IDL lets a C client talk to a server written in anything, at the cost of learning the IDL. |
+| Interface specification: interface definition language (IDL) | Language-agnostic (e.g. eXternal Data Representation (XDR)) vs. language-specific (e.g. Java Remote Method Invocation (RMI) uses Java) | A language-specific IDL is natural if you already know that language and avoids learning a new notation. A language-agnostic IDL lets a C client talk to a server written in anything, at the cost of learning the IDL. |
 | Call semantics | Synchronous blocking (standard) | Matches local procedure-call semantics, which is the whole point; the caller blocks until the result returns. The cost is that the caller is suspended for the full round trip. |
 | Pointer arguments | Disallow pointers vs. serialize the pointed-to data | Either disallow pointers as arguments, or allow them and marshal the referenced data (not the pointer); the unmarshalling code hands the local procedure the address of the reconstructed data, so pointers are "passed" between client and server. |
-| Transport protocol | TCP, UDP, others | RPC is meant to be more than a transport protocol: it should run over different transports and layer access control, authentication, and fault tolerance on top. |
+| Transport protocol | TCP, User Datagram Protocol (UDP), others | RPC is meant to be more than a transport protocol: it should run over different transports and layer access control, authentication, and fault tolerance on top. |
 | Type checking | Present | Catches wrong-type arguments and lets the runtime optimize interpretation of the raw byte stream, since the wire is otherwise just bytes. |
 
 #### Call-semantics spectrum (the subtle one)
 
-Because failures are ambiguous, the choice of what to do on timeout defines the delivery guarantee. The lecture itself stops at the catch-all error and SunRPC's configurable retry; the spectrum below comes from the paper and the ONC RPC standard.
+Because failures are ambiguous, the choice of what to do on timeout defines the delivery guarantee. The lecture itself stops at the catch-all error and SunRPC's configurable retry; the spectrum below comes from the paper and the Open Network Computing (ONC) RPC standard.
 
 - **At-least-once**: blindly retransmit the whole call until a reply arrives. Fine for idempotent procedures, dangerous for non-idempotent ones (a transfer could run twice).
 - **At-most-once**: remember a transaction/call identifier so the callee can discard duplicates; this gives some degree of at-most-once.
@@ -1076,11 +1076,11 @@ Because failures are ambiguous, the choice of what to do on timeout defines the 
 
 ### What's specifically done in Sun RPC for these design points: you should easily understand this from your project?
 
-SunRPC is the RPC package Sun built in the 1980s for NFS on UNIX, now widely ported. Its concrete choices on each design point:
+SunRPC is the RPC package Sun built in the 1980s for the Network File System (NFS) on UNIX, now widely ported. Its concrete choices on each design point:
 
 - **Binding / registry**: per-machine. SunRPC assumes the server machine is known up front. A registry daemon called **portmapper** runs on every machine (registered on both TCP and UDP at port 111). The server registers its service with the local portmapper on startup; the client must contact the portmapper on the target machine to obtain the port for the service it wants. `rpcinfo -p` lists the program id, version, protocol, port, and name of every service registered on a machine.
-- **Interface specification**: language-agnostic. SunRPC uses **XDR** (eXternal Data Representation) both to specify the interface and to specify the on-the-wire encoding of each data type. The interface lives in a `.x` file; `rpcgen -C <interface>.x` compiles it into `<interface>.h` (types and prototypes), `<interface>_svc.c` (server stub plus a `main` with the registration code), `<interface>_clnt.c` (client stub), and `<interface>_xdr.c` (marshaling/unmarshalling routines shared by both sides).
-- **Failure semantics**: SunRPC exposes a set of error codes and tries to return a meaningful error as often as possible. It includes a retry mechanism for re-contacting a server after a timeout, and the number of retries is configurable. The default behavior retries a bounded (configurable) number of times. Blind retransmission gives only at-least-once semantics, unsafe for non-idempotent procedures over an unreliable transport, which is a different point on the spectrum from Birrell & Nelson's exactly-once-on-return design (described above). (The ONC RPC standard, RFC 1831, makes this explicit: over an unreliable transport a reply implies at-least-once, a remembered transaction id gives some degree of at-most-once, and only a reliable transport yields exactly-once.)
+- **Interface specification**: language-agnostic. SunRPC uses **XDR** both to specify the interface and to specify the on-the-wire encoding of each data type. The interface lives in a `.x` file; `rpcgen -C <interface>.x` compiles it into `<interface>.h` (types and prototypes), `<interface>_svc.c` (server stub plus a `main` with the registration code), `<interface>_clnt.c` (client stub), and `<interface>_xdr.c` (marshaling/unmarshalling routines shared by both sides).
+- **Failure semantics**: SunRPC exposes a set of error codes and tries to return a meaningful error as often as possible. It includes a retry mechanism for re-contacting a server after a timeout, and the number of retries is configurable. The default behavior retries a bounded (configurable) number of times. Blind retransmission gives only at-least-once semantics, unsafe for non-idempotent procedures over an unreliable transport, which is a different point on the spectrum from Birrell & Nelson's exactly-once-on-return design (described above). (The ONC RPC standard, Request for Comments (RFC) 1831, makes this explicit: over an unreliable transport a reply implies at-least-once, a remembered transaction id gives some degree of at-most-once, and only a reliable transport yields exactly-once.)
 - **Pointers**: allowed. SunRPC serializes the pointed-to data, and the server-side unmarshalling code hands the local procedure the address of the reconstructed data.
 - **Binding handle**: when the client binds via `clnt_create(host, prog, vers, proto)`, it receives a `CLIENT*` handle used on every subsequent call to track per-client RPC state, request status, errors, and authentication.
 - **Threading**: `rpcgen` output is not thread-safe by default; `-M` makes the generated code thread-safe, and `-A` generates a multithreaded server on Solaris (on Linux the multithreading must be written by hand).
@@ -1168,7 +1168,7 @@ Stateless servers suit the two extreme models; any caching model needs a statefu
 
 Update semantics are a further axis: **session semantics** (write back on close, check for a newer version on open) are easy to reason about but poor for concurrent sharing and allow long staleness windows; **periodic updates** (client flushes periodically, server sends periodic invalidations) bound inconsistency in time. Other strategies are immutable files (never modify; create a new file) and transactions (batch updates applied atomically).
 
-The baseline these relax is **UNIX semantics**: every write is immediately visible to every other process. A single node gets this for free because all processes share one buffer cache. A DFS cannot guarantee it, because message latencies vary and there is no way to know how long to delay a read so that every write has reached the server; it accepts session or periodic semantics instead.
+The baseline these relax is **UNIX semantics**: every write is immediately visible to every other process. A single node gets this for free because all processes share one buffer cache. A distributed file system (DFS) cannot guarantee it, because message latencies vary and there is no way to know how long to delay a read so that every write has reached the server; it accepts session or periodic semantics instead.
 
 #### Worked example: replication vs. partitioning
 
@@ -1258,11 +1258,11 @@ File f initially holds "a". `write` appends.
 
 ### When sharing state, what are the tradeoffs associated with the sharing granularity?
 
-The granularity is the unit at which the DSM layer tracks sharing and triggers coherence traffic. The tension is uniform: finer granularity gives precise sharing but generates coherence traffic too often to be affordable over a network; coarser granularity amortizes network cost over a larger unit but risks false sharing.
+The granularity is the unit at which the distributed shared memory (DSM) layer tracks sharing and triggers coherence traffic. The tension is uniform: finer granularity gives precise sharing but generates coherence traffic too often to be affordable over a network; coarser granularity amortizes network cost over a larger unit but risks false sharing.
 
 | Granularity | For | Against |
 |---|---|---|
-| Cache line | The SMP hardware unit; minimal false sharing | Far too fine for DSM: cache-line coherence traffic carried over the network is too expensive. |
+| Cache line | The shared memory multiprocessor (SMP) hardware unit; minimal false sharing | Far too fine for DSM: cache-line coherence traffic carried over the network is too expensive. |
 | Variable | Meaningful to the programmer; could allow per-variable sharing semantics | Still too fine; many variables are only a few bytes long, so coherence overhead over the network stays too high. |
 | Page | Natural to the OS (no language support needed); large enough to amortize remote-access cost | Must beware **false sharing**: two nodes writing different variables that happen to lie on the same page trigger coherence traffic that is logically unnecessary. |
 | Object | No OS modification needed (the OS knows nothing about objects) | Requires a language runtime that understands which objects are local vs. remote, so it is not generalizable across languages. |
@@ -1442,7 +1442,7 @@ The tradeoff is simplicity and easy scaling (homogeneous) versus locality and ca
 
 #### History and motivation
 
-Amazon in the mid 2000s had an imbalanced workload: most traffic came during the US holiday shopping season (Thanksgiving to Christmas), so much hardware provisioned for that peak sat idle outside that window, or was used for other company tasks such as forecasting or other analytics. In 2006 Amazon opened its hardware to third-party workloads over web APIs, for a fee; this was the birth of AWS and EC2. The canonical illustration is **Animoto**, which turned photos into videos (a compute-heavy task) and rented EC2 instances instead of building a datacenter. When it launched to Facebook users in April 2008 it signed up 750,000 users in three days and scaled from about 50 instances on Monday to 400 on Tuesday to 3,400 by Friday, roughly two orders of magnitude in a week, which an owned-infrastructure approach could not have met.
+Amazon in the mid 2000s had an imbalanced workload: most traffic came during the US holiday shopping season (Thanksgiving to Christmas), so much hardware provisioned for that peak sat idle outside that window, or was used for other company tasks such as forecasting or other analytics. In 2006 Amazon opened its hardware to third-party workloads over web APIs, for a fee; this was the birth of Amazon Web Services (AWS) and Elastic Compute Cloud (EC2). The canonical illustration is **Animoto**, which turned photos into videos (a compute-heavy task) and rented EC2 instances instead of building a datacenter. When it launched to Facebook users in April 2008 it signed up 750,000 users in three days and scaled from about 50 instances on Monday to 400 on Tuesday to 3,400 by Friday, roughly two orders of magnitude in a week, which an owned-infrastructure approach could not have met.
 
 The deeper motivation is older: John McCarthy in 1961 envisioned computing organized as a public utility, like the telephone system. Cloud computing aims to turn IT resources into a fungible utility you consume without caring which hardware serves you or where it sits. Summarized goals: on-demand elastic resources, fine-grained usage-based pricing, professional hosting/management, and API-based access, so that cost tracks demand instead of being fixed at peak-provisioning levels.
 
@@ -1453,18 +1453,18 @@ Limits on the vision: hardware dependencies cannot be fully masked even with vir
 | Model | Provider owns | Customer brings | Example |
 |---|---|---|---|
 | On-premises | nothing (you own it all) | everything | n/a |
-| IaaS (Infrastructure as a Service) | physical hardware (and virtualization) | applications, data, runtime, middleware, and O/S | Amazon EC2 |
-| PaaS (Platform as a Service) | hardware + infrastructure + execution environment (OS, tools) | application and data | Google App Engine; early Windows Azure (.NET) |
-| SaaS (Software as a Service) | application, data, infrastructure, hardware | nothing | Gmail |
+| Infrastructure as a Service (IaaS) | physical hardware (and virtualization) | applications, data, runtime, middleware, and O/S | Amazon EC2 |
+| Platform as a Service (PaaS) | hardware + infrastructure + execution environment (OS, tools) | application and data | Google App Engine; early Windows Azure (.NET) |
+| Software as a Service (SaaS) | application, data, infrastructure, hardware | nothing | Gmail |
 
-IaaS typically gives virtualized, often multi-tenant resources rather than raw hardware, though single-tenant high-performance and GPU instances exist.
+IaaS typically gives virtualized, often multi-tenant resources rather than raw hardware, though single-tenant high-performance and graphics processing unit (GPU) instances exist.
 
 Deployment models: **public** (provider-owned, rented by tenants), **private** (same entity owns infrastructure and software, using cloud techniques in-house), **hybrid** (private for the main load with public for failover/spikes or auxiliary tasks like load testing), and **community** (public cloud shared by a particular class of users).
 
 #### Enabling technologies
 
 - **Virtualization**: makes physical hardware into fungible resources that can be repurposed per workload.
-- **Resource provisioning and scheduling**: enable dynamic provisioning and scheduling of infrastructure resources (e.g. Mesos, Hadoop YARN).
+- **Resource provisioning and scheduling**: enable dynamic provisioning and scheduling of infrastructure resources (e.g. Mesos, Hadoop Yet Another Resource Negotiator (YARN)).
 - **Big-data processing and storage**: process and store large amounts of data (e.g. Hadoop MapReduce, Spark); append-only distributed filesystems and NoSQL databases, plus storing data across distributed memories instead of repeatedly accessing disk.
 - **Isolation**: software to enable and configure software-defined slices of resources, so each customer gets its own software-defined data center.
 - **Monitoring**: for the provider to run the datacenter and for customers to inspect their own applications (e.g. Flume, CloudWatch, Log Insight).
