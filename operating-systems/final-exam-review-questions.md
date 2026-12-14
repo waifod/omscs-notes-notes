@@ -446,6 +446,34 @@ Once those mappings exist, reads and writes that land in the shared range are vi
 - **Portable Operating System Interface (POSIX) shared memory**: uses files rather than segments. The "files" live in the `tmpfs` in-memory filesystem, so the OS reuses file data structures to represent pages of physical memory. A region is created or opened with `shm_open`, mapped with `mmap`, unmapped with `munmap`; `shm_unlink` removes the backing object. Because a file descriptor names the region, no key-generation step is needed. Linux has supported POSIX shared memory since the 2.4 kernel; despite being the standard, it is less widely supported than the SysV application programming interface (API).
 - **Memory-mapped files**: a file mapped into multiple address spaces is another route to the same effect.
 
+The SysV life cycle below uses the real signatures: the lecture writes `shmget(shmid, ...)` and `shmdt(shmid)`, but `shmget` takes the `ftok` key and `shmdt` takes the attached address:
+
+```c
+key_t key = ftok(argv[0], 120);                   // same file and id give the same key; argv[0] does so only if every process resolves it to the same file; a fixed absolute path is safer
+if (key == -1) { return 1; }                      // e.g. the file does not exist
+int shmid = shmget(key, 1024, IPC_CREAT | 0666);  // create or open a 1KB segment
+if (shmid == -1) { return 1; }                    // e.g. segment limit hit, or an existing segment is smaller
+char *addr = shmat(shmid, NULL, 0);               // NULL: the OS picks the virtual address
+if (addr == (void *)-1) { return 1; }             // failure is (void *)-1, not NULL
+// ... read and write through addr ...
+shmdt(addr);                                      // detach; the segment still exists
+shmctl(shmid, IPC_RMID, NULL);                    // mark for destruction, freed after the last detach; one process does this
+```
+
+The POSIX life cycle, where processes agree on the `shm_open` name instead of an `ftok` key and `ftruncate` sizes a new object:
+
+```c
+int fd = shm_open("/myshm", O_CREAT | O_RDWR, 0666);
+if (fd == -1) { return 1; }
+if (ftruncate(fd, 1024) == -1) { return 1; }
+char *addr = mmap(NULL, 1024, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+if (addr == MAP_FAILED) { return 1; }
+// ... read and write through addr ...
+munmap(addr, 1024);                               // detach
+close(fd);                                        // drops only this process's descriptor
+shm_unlink("/myshm");                             // frees the object; one process does this
+```
+
 #### Do processes use the same virtual addresses?
 
 No, not by default. The virtual addresses each process uses to reach the shared region are independent and are typically different. With `shmat` the programmer may request a specific virtual address, but passing `NULL` lets the OS pick whatever addresses are convenient in that process. What matters is the mapping, not the address value: the OS arranges that some subset of each process's virtual addresses resolves, through that process's own page tables, to the same physical frames. The physical backing is shared; the virtual addresses pointing at it are per-process.
@@ -503,17 +531,91 @@ The same pthreads mutexes and condition variables used among threads can synchro
 
 A typical layout casts the attached segment to a struct holding both the data buffer and the mutex (and any condition variables), so the lock and the data it guards travel together in shared memory.
 
+Following the lecture's example, with `addr` from the SysV `shmat` call shown in the first P3L3 answer (the struct must fit in that 1KB segment):
+
+```c
+typedef struct {
+    char data[512];                  // an array, not a pointer: pointers do not survive across address spaces
+    pthread_mutex_t mutex;
+} shm_data_struct_t;
+shm_data_struct_t *shm = (shm_data_struct_t *)addr;
+pthread_mutexattr_t attr;
+pthread_mutexattr_init(&attr);
+pthread_mutexattr_setpshared(&attr, PTHREAD_PROCESS_SHARED);
+pthread_mutex_init(&shm->mutex, &attr);   // once, by one process; the mutex lives inside the segment
+pthread_mutexattr_destroy(&attr);         // the attr struct is not needed after init
+pthread_mutex_lock(&shm->mutex);
+// ... use shm->data ...
+pthread_mutex_unlock(&shm->mutex);
+pthread_mutex_destroy(&shm->mutex);       // once, by one process, when no process uses it; before the segment is destroyed
+```
+
 Caveat: `PTHREAD_PROCESS_SHARED` is not supported on every platform, which motivates the OS-level alternatives below.
 
 #### 2. Semaphores
 
 Semaphores are an OS-supported synchronization construct well suited to IPC. A binary semaphore has two states, 0 and 1. A process arriving at a semaphore with value 1 decrements it to 0 and proceeds; this is equivalent to acquiring a lock. A process arriving at a value of 0 blocks. When the holder finishes with the shared state it increments (posts) the semaphore, releasing a waiting process. A binary semaphore thus behaves like a mutex across processes. SysV and POSIX both provide semaphore APIs, and the POSIX semaphore has a `pshared` flag indicating whether it is shared across processes.
 
+A POSIX semaphore used as a lock across processes, placed in the mapped region like the mutex above:
+
+```c
+typedef struct { sem_t sem; char data[512]; } shm_sem_t;
+shm_sem_t *shm = (shm_sem_t *)addr;   // addr from shmat or mmap
+sem_init(&shm->sem, 1, 1);            // once, by one process; pshared = 1: shared; value 1: binary
+sem_wait(&shm->sem);                  // 1 -> 0 and proceed; at 0, block
+// ... use shm->data ...
+sem_post(&shm->sem);                  // 0 -> 1, releasing one waiter
+sem_destroy(&shm->sem);               // once, when no process uses it any more
+// Threads of one process: sem_init(&s, 0, 1) is the mutex equivalent (pshared = 0);
+// sem_init(&s, 0, 5) admits five threads at a time, the lecture's producer example.
+```
+
 #### 3. Message queues to coordinate shared-memory access
 
 Message passing and shared memory can be combined: a message queue coordinates access to a shared region. For example, process A writes data into shared memory and sends a "ready" message into the queue; process B receives the message, reads the data, and sends an "ok" message back. (Project-style example, not from the lecture: in a client-server shape, a client sends a request message asking the server to place a response in shared memory, then waits on a semaphore associated with that region, which the server posts after writing its response.) This combination uses the simplicity of message passing for signaling while keeping the bulk data transfer in shared memory.
 
 On Linux the SysV message queue calls are `msgget` (obtain a queue id), `msgsnd` (send), `msgrcv` (receive), and `msgctl` (control), mirroring the shape of the SysV shared memory API.
+
+The "ready" exchange from the example above, with the key agreed through `ftok` as for a segment:
+
+```c
+struct ready_msg { long mtype; char mtext[64]; } msg = { .mtype = 1 };
+key_t key = ftok(argv[0], 121);  // same key only if A and B resolve argv[0] to the same file; a fixed absolute path is safer
+if (key == -1) { return 1; }
+int qid = msgget(key, IPC_CREAT | 0666);
+if (qid == -1) { return 1; }
+// process A, after writing the shared region:
+strcpy(msg.mtext, "ready");
+msgsnd(qid, &msg, sizeof(msg.mtext), 0);       // size counts mtext only, not mtype
+// process B: blocks until a message of type 1 arrives
+msgrcv(qid, &msg, sizeof(msg.mtext), 1, 0);
+// B replies with its own type, so neither process takes a message meant for the other:
+msg.mtype = 2; strcpy(msg.mtext, "ok");
+msgsnd(qid, &msg, sizeof(msg.mtext), 0);
+// process A: waits for type 2 only
+msgrcv(qid, &msg, sizeof(msg.mtext), 2, 0);
+// process A, the last receiver, destroys the queue; removal is immediate, so B must not do it:
+msgctl(qid, IPC_RMID, NULL);
+```
+
+The POSIX message queue API names the queue like `shm_open` does, and each message carries a priority instead of a type:
+
+```c
+mqd_t mq = mq_open("/myq", O_CREAT | O_RDWR, 0666, NULL);  // NULL attr: default size limits
+if (mq == (mqd_t)-1) { return 1; }
+// no type selector: a reply from B needs a second queue
+// process A:
+mq_send(mq, "ready", 6, 5);                    // priority 5; higher priorities are delivered first
+// process B:
+struct mq_attr a;
+mq_getattr(mq, &a);
+char *buf = malloc(a.mq_msgsize);              // mq_receive fails unless the buffer is at least mq_msgsize
+unsigned int prio;
+mq_receive(mq, buf, a.mq_msgsize, &prio);      // blocks; returns the oldest message of the highest priority
+free(buf);
+mq_close(mq);                                  // drops only this process's descriptor
+mq_unlink("/myq");                             // removes the queue; one process does this
+```
 
 ## P3L4
 
@@ -619,6 +721,21 @@ The value of higher-level constructs is **expressiveness** and the **reduced opp
 #### Why reader/writer locks are more powerful
 
 A reader/writer lock (also called a shared/exclusive lock) lets the developer declare only the *kind* of access intended, read or write, and the lock enforces the correct policy behind the scenes: readers share concurrently, writers get exclusive access. The developer no longer hand-builds and hand-maintains helper variables, so the application semantics are expressed directly in higher-level code with less room for error.
+
+The Linux kernel API from the lecture, where the call itself names the kind of access:
+
+```c
+rwlock_t lock;
+rwlock_init(&lock);
+
+read_lock(&lock);       // shared: other readers may hold it at the same time
+// ... read the shared data ...
+read_unlock(&lock);
+
+write_lock(&lock);      // exclusive: spins until no reader or writer holds it
+// ... modify the shared data ...
+write_unlock(&lock);
+```
 
 (Semantics vary across implementations: whether a recursively acquired read lock is released all at once or one level at a time; whether a reader may upgrade to a writer in place or must release and re-contend; and whether an arriving reader is admitted when a writer is already waiting, which couples lock state to thread priority and scheduling policy.)
 
@@ -1091,6 +1208,69 @@ SunRPC is the RPC package Sun built in the 1980s for the Network File System (NF
 - **Binding handle**: when the client binds via `clnt_create(host, prog, vers, proto)`, it receives a `CLIENT*` handle used on every subsequent call to track per-client RPC state, request status, errors, and authentication.
 - **Threading**: `rpcgen` output is not thread-safe by default; `-M` makes the generated code thread-safe, and `-A` generates a multithreaded server on Solaris (on Linux the multithreading must be written by hand).
 
+#### The square example in code
+
+The lecture's `square.x`, with procedure number 1, version number 1 and program number `0x31230000` (rpcgen accepts only `/* */` comments in a `.x` file):
+
+```c
+struct square_in  { int arg1; };
+struct square_out { int res1; };
+
+program SQUARE_PROG {
+    version SQUARE_VERS {
+        square_out SQUARE_PROC(square_in) = 1;   /* procedure number */
+    } = 1;                                       /* version number */
+} = 0x31230000;                                  /* program (service) number */
+```
+
+Compiling it:
+
+```bash
+rpcgen -C square.x      # square.h, square_clnt.c, square_svc.c, square_xdr.c
+rpcgen -C -M square.x   # same four files, thread-safe stub signatures
+```
+
+Client side with `rpcgen -C`, binding through `clnt_create` as in the binding-handle bullet:
+
+```c
+CLIENT *clnt = clnt_create(host, SQUARE_PROG, SQUARE_VERS, "tcp");
+if (clnt == NULL) { return 1; }                // binding failed
+square_in in = { .arg1 = 5 };
+square_out *out = square_proc_1(&in, clnt);    // looks like a local call
+// out == NULL means the RPC failed
+if (out != NULL) { printf("%d\n", out->res1); }
+clnt_destroy(clnt);
+```
+
+Server side with `rpcgen -C`; the developer writes only this function, and the generated `square_svc.c` calls it:
+
+```c
+square_out *square_proc_1_svc(square_in *in, struct svc_req *req) {
+    static square_out out;           // static result storage: why code built without -M is not thread-safe
+    out.res1 = in->arg1 * in->arg1;
+    return &out;
+}
+```
+
+With `rpcgen -C -M`, the thread-safe mode from the Threading bullet, the caller supplies the result, the stub returns the call status, and memory is released with `xdr_free` and `square_prog_1_freeresult`:
+
+```c
+// client
+square_out out = {0};               // zeroed: XDR decoding allocates only into NULL pointers
+if (square_proc_1(&in, &out, clnt) == RPC_SUCCESS) { printf("%d\n", out.res1); }
+xdr_free((xdrproc_t)xdr_square_out, (char *)&out);   // frees anything XDR allocated inside out
+
+// server
+bool_t square_proc_1_svc(square_in *in, square_out *out, struct svc_req *req) {
+    out->res1 = in->arg1 * in->arg1;     // write into the caller-supplied result
+    return TRUE;
+}
+int square_prog_1_freeresult(SVCXPRT *transp, xdrproc_t xdr_result, caddr_t result) {
+    xdr_free(xdr_result, result);        // the runtime calls this after sending the reply
+    return 1;
+}
+```
+
 ### What's marshaling/unmarshalling? How does an RPC runtime serialize and deserialize complex variable size data structures? What's specifically done in Sun RPC/XDR?
 
 #### Definitions
@@ -1138,6 +1318,17 @@ struct coordinates {
 ```
 
 For a 3D point the sender sets `len = 3` and points `val` at an array of three ints. On a 32-bit machine that is 4 + 4 + 3 * 4 = 20 bytes in memory; on the wire XDR sends the 4-byte length followed by the three 4-byte integers, 4 + 12 = 16 bytes.
+
+The `.x` declaration and what `rpcgen` actually emits; the real field names carry the declared name as a prefix (a struct member `int data<80>` would give `data_len` and `data_val`), so `len` and `val` above appear as `coordinates_len` (an unsigned `u_int`, still 4 bytes) and `coordinates_val`:
+
+```c
+typedef int coordinates<>;           /* in the .x file; <> means no maximum, <80> would cap it at 80 */
+
+typedef struct {                     // in the generated .h file
+    u_int coordinates_len;
+    int  *coordinates_val;
+} coordinates;
+```
 
 #### References
 
