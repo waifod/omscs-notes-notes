@@ -1280,7 +1280,7 @@ With a cooperating compiler, application objects can be laid out on separate pag
 
 (Paper, Protic et al.: the paper frames granularity as a two-sided tradeoff. Coarser blocks save directory storage and suit high-locality applications but raise the chance that different processors contend for the same block even when touching unrelated parts of it. It lists false sharing together with **thrashing** as the two adverse effects of coarse-grain, virtual-memory-based software DSM. Hardware DSM works at cache-line granularity, which minimizes false sharing and thrashing.)
 
-### For distributed state management systems (think distributed shared memory) what are the basic mechanisms needed to maintain consistence, e.g., do you why is it useful to use 'home nodes', why do we differentiate between a global index structure to find the home nodes and local index structures used by the home nodes to track information about the portion of the state they are responsible for.
+### For distributed state management systems (think distributed shared memory) what are the basic mechanisms needed to maintain consistency, e.g., do you know why it is useful to use 'home nodes', why do we differentiate between a global index structure to find the home nodes and local index structures used by the home nodes to track information about the portion of the state they are responsible for.
 
 Two things must be maintained:
 
